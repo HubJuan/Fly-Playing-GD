@@ -12,6 +12,8 @@
 #include <Geode/utils/web.hpp>
 
 #include <algorithm>
+#include <cmath>
+#include <cstdio>
 #include <atomic>
 #include <cstdint>
 #include <cstdlib>
@@ -136,7 +138,7 @@ void publish(Fly& g) {
 void buildScene(PlayLayer* pl, Fly& g) {
     fly::Scene& sc = g.scene;
     sc.objs.clear();
-    int hazards = 0, solids = 0;
+    int hazards = 0, solids = 0, rectMismatch = 0;
     for (auto* o : CCArrayExt<GameObject*>(pl->m_objects)) {
         if (!o || o->m_isNoTouch || o->m_isDecoration) continue;
         uint8_t kind;
@@ -150,6 +152,13 @@ void buildScene(PlayLayer* pl, Fly& g) {
         if (r.size.width <= 0.f || r.size.height <= 0.f) {  // not measured yet: fall back to a 1-block box
             r = CCRect(o->getPositionX() - 15.f, o->getPositionY() - 15.f, 30.f, 30.f);
         }
+        {   // sanity check: the box must sit where the object sits. If not, trust the object's position.
+            const float ox = o->getPositionX(), oy = o->getPositionY();
+            if (std::fabs((r.getMinX() + r.getMaxX()) * 0.5f - ox) > 45.f || std::fabs((r.getMinY() + r.getMaxY()) * 0.5f - oy) > 45.f) {
+                ++rectMismatch;
+                r = CCRect(ox - 15.f, oy - 15.f, 30.f, 30.f);
+            }
+        }
         float pad = kind == 1 ? 4.f : 0.f;  // hazard hitboxes are smaller than they look
         sc.objs.push_back({r.getMinX() - pad, r.getMinY() - pad, r.getMaxX() + pad, r.getMaxY() + pad, kind});
         (kind == 1 ? hazards : solids)++;
@@ -160,6 +169,14 @@ void buildScene(PlayLayer* pl, Fly& g) {
     sc.objs.push_back({-1e4f, g.groundY - 400.f, 1e7f, g.groundY, 0});
     sc.finish();
     g.sceneFor = pl;
+    {
+        char b[220];
+        std::string first = "none";
+        for (auto& ob : sc.objs) if (ob.kind == 1) { char c[64]; std::snprintf(c, sizeof c, "%.0f..%.0f", ob.x0, ob.x1); first = c; break; }
+        std::snprintf(b, sizeof b, "debug: scene has %d hazards, %d blocks, %d boxes were off-position; first hazard x=%s",
+                      hazards, solids, rectMismatch, first.c_str());
+        g.agent.note("debug", b);
+    }
     log::info("Fly Brain: level scene built ({} hazards, {} blocks, {} hazard groups)", hazards, solids, sc.clusterEnd.size());
 }
 
@@ -340,6 +357,13 @@ class $modify(FlyPlayLayer, PlayLayer) {
         g.replayFrame = 0;
         if (g.heldNow) { g.heldNow = false; g.injecting = true; GJBaseGameLayer::handleButton(false, 1, true); g.injecting = false; }
         g.agent.beginAttempt(&g.scene);
+        {
+            char b[200];
+            std::snprintf(b, sizeof b, "debug: new try, player x=%.0f (real %.0f), percent=%.2f, first hazard group ends x=%.0f",
+                          m_player1 ? m_player1->getPositionX() : -1.f, m_player1 ? m_player1->getRealPosition().x : -1.f,
+                          getCurrentPercent(), g.scene.clusterEnd.empty() ? -1.f : g.scene.clusterEnd[0]);
+            g.agent.note("debug", b);
+        }
         log::info("Fly Brain: new try, player x={:.1f}, percent={:.2f}, first hazard group ends at x={:.1f}",
                   m_player1 ? m_player1->getPositionX() : -1.f, getCurrentPercent(),
                   g.scene.clusterEnd.empty() ? -1.f : g.scene.clusterEnd[0]);
