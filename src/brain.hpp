@@ -49,6 +49,7 @@ struct Params {
     double rateTauMs = 60.0;      // smoothing used for the rate read-outs
     // general reward/pain-gated rule on the synapses that feed the jump cells (authored)
     double jEta = 0.08;           // learning speed
+    double jPainTogether = 0.35;  // how strongly pain weakens "looking AND jumping" (a jump that was only badly timed should not be punished as hard as not jumping)
     double jPainFlip = 1.2;       // after pain: how strongly "I was looking at this and did NOT act" is strengthened
     double jForgetPerSec = 0.002; // slow drift back to the original wiring
     double jTauMs = 350.0;        // how long a cell "remembers" it was just active
@@ -434,7 +435,7 @@ private:
             for (size_t j = 0; j < postTrace_.size(); ++j) { postTrace_[j] = postTrace_[j] * kJ + static_cast<float>(postCount_[j]); postCount_[j] = 0; }
             const float dj = static_cast<float>(P.jEta * tickS);
             const float rewardD = static_cast<float>(dopaReward_), painD = static_cast<float>(dopaPain_);
-            const float flip = static_cast<float>(P.jPainFlip);
+            const float flip = static_cast<float>(P.jPainFlip), pTog = static_cast<float>(P.jPainTogether);
             const float forget = static_cast<float>(1.0 - std::exp(-P.jForgetPerSec * tickS));
             const bool act = rewardD > 1e-3f || painD > 1e-3f;
             for (size_t s2 = 0; s2 < jEdge_.size(); ++s2) {
@@ -446,7 +447,7 @@ private:
                         float pj = pt / (pt + 3.f);              // 0 = jump cell quiet, ->1 = jump cell busy
                         float together = pre * pj;               // looking at it AND the jump cell was firing
                         float alone = pre * (1.f - pj);          // looking at it, jump cell stayed quiet
-                        float d = (rewardD - painD) * together + painD * flip * alone;
+                        float d = (rewardD - painD * pTog) * together + painD * flip * alone;
                         f += jSign_[s2] * dj * d;                // excitatory: stronger; inhibitory: weaker inhibition
                     }
                 }

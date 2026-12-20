@@ -21,8 +21,10 @@ For GD **2.2091**, Geode **6.0.0**, Windows. Classic (non-platformer) levels. Cu
   So learning happens on the synapses feeding the fly's "jump" cells (descending cells driven by vision, the same
   looming-reaction route real flies use to take off). Rule: pain or reward strengthens or weakens whichever connections
   were just active, depending on whether the jump cells were firing. No AI, no trajectory, no jump timing is given to it.
-* **Its eyes are my design.** It sees 6 columns ahead x 4 rows around the player: hazards (red channel) and solid
-  blocks (other channel). It gets no speed, no jump arc and no hints. Which eye cell watches which patch was chosen once
+* **Its eyes are my design.** It sees 12 columns ahead (fine near the player, coarser far away) x 8 rows around the
+  player (rows line up with the 30-unit block grid, so each stair step is its own row): hazards (red channel) and solid
+  blocks (other channel), through 288 of the fly's visual cells. Brains saved with the older 6x4 eyes do not fit and must be
+  replaced by a new fly. It gets no speed, no jump arc and no hints. Which eye cell watches which patch was chosen once
   at random and is fixed.
 
 ## Build it (Windows)

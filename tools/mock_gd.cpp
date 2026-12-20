@@ -43,7 +43,7 @@ int main(int argc, char** argv) {
         float px = 0, py = 15, vy = 0; bool ground = true; int jumps = 0; bool prevHeld = false; int f = 0; bool dead = false;
         while (!dead && px < levelLen && el() < budget + 30) {
             float pc = 100.f * px / levelLen;
-            bool held = a.frame(px, py, pc);
+            bool held = a.frame(px, py, pc, ground);
             if (held && !prevHeld) ++jumps; prevHeld = held;
             if (held && ground) { vy = 603; ground = false; }
             for (int s = 0; s < 4; ++s) {

@@ -89,7 +89,7 @@ details p{font-size:14px;margin:8px 0}
 
     <div class="card c7">
       <h2>What the fly sees</h2>
-      <canvas id="eye" width="700" height="300"></canvas>
+      <canvas id="eye" width="760" height="340"></canvas>
       <div class="legend"><span><i style="background:var(--red)"></i>danger (spikes, saws)</span><span><i style="background:var(--blue)"></i>solid blocks and ground</span><span>→ ahead of the player (left = right in front)</span></div>
       <div class="small" style="margin-top:6px">This picture goes only to the fly's brain. It is not drawn in the game.</div>
     </div>
@@ -186,25 +186,26 @@ function pc(x){ return (x||0).toFixed(0)+'%'; }
 
 function drawEye(){
   const c=$('eye'), g=c.getContext('2d'), W=c.width, H=c.height; g.clearRect(0,0,W,H);
-  const COLS=6, ROWS=4, padL=70, cw=(W-padL-4)/COLS, ch=(H-4)/ROWS;
-  g.font='13px system-ui'; g.fillStyle=css('--mute');
-  // row 0 is lowest; draw top = highest row
+  // the real geometry comes from the mod: distances ahead (cols) and heights around the player (rows)
+  const colE=(S&&S.colEdges)||[0,20,40,60,85,110,140,175,215,260,310,370,440];
+  const rowE=(S&&S.rowEdges)||[-105,-45,-15,15,45,75,105,135,195];
+  const COLS=colE.length-1, ROWS=rowE.length-1, padL=56, padT=6, padB=6;
+  const sx=(W-padL-4)/colE[COLS], sy=(H-padT-padB)/(rowE[ROWS]-rowE[0]);
+  const X=u=>padL+u*sx, Y=u=>H-padB-(u-rowE[0])*sy;   // u = height relative to the player's middle
   for(let r=0;r<ROWS;r++){
-    const y=(ROWS-1-r)*ch+2;
     for(let k=0;k<COLS;k++){
-      const x=padL+k*cw, z=r*COLS+k;
-      g.fillStyle=css('--grid'); g.fillRect(x+2,y+2,cw-4,ch-4);
+      const x0=X(colE[k]), x1=X(colE[k+1]), y1=Y(rowE[r]), y0=Y(rowE[r+1]), z=r*COLS+k;
+      g.fillStyle=css('--grid'); g.fillRect(x0+1,y0+1,x1-x0-2,y1-y0-2);
       const sv=S?S.solid[z]:0, hv=S?S.hazard[z]:0;
-      if(sv>0){ g.globalAlpha=.15+.85*sv; g.fillStyle=css('--blue'); g.fillRect(x+2,y+2,cw-4,ch-4); g.globalAlpha=1; }
-      if(hv>0){ g.globalAlpha=.25+.75*hv; g.fillStyle=css('--red'); g.fillRect(x+2+cw*0.12,y+2+ch*0.12,cw-4-cw*0.24,ch-4-ch*0.24); g.globalAlpha=1; }
+      if(sv>0){ g.globalAlpha=.15+.85*sv; g.fillStyle=css('--blue'); g.fillRect(x0+1,y0+1,x1-x0-2,y1-y0-2); g.globalAlpha=1; }
+      if(hv>0){ const mx=(x1-x0)*0.14, my=(y1-y0)*0.14; g.globalAlpha=.25+.75*hv; g.fillStyle=css('--red'); g.fillRect(x0+1+mx,y0+1+my,x1-x0-2-2*mx,y1-y0-2-2*my); g.globalAlpha=1; }
     }
   }
-  // the player, to the left of the grid, at the middle height
-  const py=(ROWS-1-1)*ch+2+ch*0.5;
-  g.fillStyle=css('--ink'); g.fillRect(padL-34,py-14,28,28);
-  g.fillStyle=css('--bg'); g.fillRect(padL-27,py-6,5,5); g.fillRect(padL-15,py-6,5,5);
+  // the player (a 30x30 cube) to the left of the grid, centred on height 0
+  const top=Y(15), bot=Y(-15);
+  g.fillStyle=css('--ink'); g.fillRect(padL-34,top,28,bot-top);
+  g.fillStyle=css('--bg'); g.fillRect(padL-27,top+(bot-top)*0.3,5,5); g.fillRect(padL-15,top+(bot-top)*0.3,5,5);
 }
-
 function lineChart(canvas, ys, opts){
   const g=canvas.getContext('2d'), W=canvas.width, H=canvas.height; g.clearRect(0,0,W,H);
   const L=34,B=20,T=6,R=6, w=W-L-R, h=H-B-T;

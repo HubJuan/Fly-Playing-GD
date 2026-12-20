@@ -1,10 +1,13 @@
 // How strongly do the jump cells react to a spike at different distances ahead?
 #include <cstdio>
+#include <cstdlib>
 #include "../src/fly_agent.hpp"
 using namespace fly;
 int main(int argc, char** argv) {
     std::string dir = argc > 1 ? argv[1] : "../resources";
-    Agent a; Params p; if (argc > 2) p.eyeKcGain = 3; a.brain.P = p;
+    Agent a; Params p; p.noiseHz = argc > 4 ? atof(argv[4]) : 3; a.brain.P = p;
+    if (argc > 2) a.S.hazardHz = atof(argv[2]);
+    if (argc > 3) a.S.solidHz = atof(argv[3]);
     if (!a.brain.load(dir + "/brain.bin", dir + "/roles.json")) return 1;
     a.buildEye();
     for (int d : {-1, 10, 50, 90, 140, 200, 260, 330}) {

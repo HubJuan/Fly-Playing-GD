@@ -61,14 +61,19 @@ struct Scene {
 // The fly's picture: 6 columns ahead x 4 rows around the player; two colour channels.
 // ------------------------------------------------------------------------------------------------
 struct Vision {
-    static constexpr int COLS = 6, ROWS = 4, ZONES = COLS * ROWS;
+    static constexpr int COLS = 12, ROWS = 8, ZONES = COLS * ROWS;
+    // distance ahead of the player (game units; one block = 30) and height around the player's middle.
+    // Fine near the player, coarser far away; rows line up with the 30-unit block grid, so every
+    // stair step lands in its own row.
+    static constexpr float colEdge[COLS + 1] = {0, 20, 40, 60, 85, 110, 140, 175, 215, 260, 310, 370, 440};
+    static constexpr float rowEdge[ROWS + 1] = {-105, -45, -15, 15, 45, 75, 105, 135, 195};
     float hazard[ZONES] = {0};  // 0..1  ("red")
     float solid[ZONES] = {0};   // 0..1  ("grey")
 };
 
 inline void computeVision(const Scene& sc, float px, float py, Vision& out) {
-    static const float colEdge[Vision::COLS + 1] = {0, 35, 75, 125, 190, 270, 370};
-    static const float rowEdge[Vision::ROWS + 1] = {-75, -30, 15, 75, 165};
+    const float* colEdge = Vision::colEdge;
+    const float* rowEdge = Vision::rowEdge;
     std::fill(std::begin(out.hazard), std::end(out.hazard), 0.f);
     std::fill(std::begin(out.solid), std::end(out.solid), 0.f);
     const float xa = px + colEdge[0], xb = px + colEdge[Vision::COLS];
@@ -340,7 +345,7 @@ public:
 
     bool load(const std::string& dir, const std::string& slot, std::string* err = nullptr) {
         const std::string base = dir + "/" + slot;
-        if (!brain.loadLearning(base + ".flyl")) { if (err) *err = "no saved brain called '" + slot + "'"; return false; }
+        if (!brain.loadLearning(base + ".flyl")) { if (err) *err = "no saved brain called '" + slot + "' that fits this version's eyes"; return false; }
         std::ifstream f(base + ".json");
         if (f) {
             std::stringstream ss; ss << f.rdbuf();
@@ -385,7 +390,9 @@ public:
           << ",\"frameMs\":" << frameMs << ",\"urge\":" << urge << ",\"pressed\":" << (pressed ? 1 : 0)
           << ",\"beat\":" << (beatLevel ? 1 : 0) << ",\"hasReplay\":" << (bestPresses.empty() ? 0 : 1)
           << ",\"thought\":\"" << esc(lastThought) << "\",\"mood\":\"" << mood() << "\"";
-        o << ",\"hazard\":["; for (int i = 0; i < Vision::ZONES; ++i) o << (i ? "," : "") << vision.hazard[i];
+        o << ",\"cols\":" << Vision::COLS << ",\"rows\":" << Vision::ROWS << ",\"colEdges\":["; for (int i = 0; i <= Vision::COLS; ++i) o << (i ? "," : "") << Vision::colEdge[i];
+        o << "],\"rowEdges\":["; for (int i = 0; i <= Vision::ROWS; ++i) o << (i ? "," : "") << Vision::rowEdge[i];
+        o << "],\"hazard\":["; for (int i = 0; i < Vision::ZONES; ++i) o << (i ? "," : "") << vision.hazard[i];
         o << "],\"solid\":["; for (int i = 0; i < Vision::ZONES; ++i) o << (i ? "," : "") << vision.solid[i];
         o << "],\"history\":["; for (size_t i = 0; i < history.size(); ++i) o << (i ? "," : "") << history[i];
         o << "],\"deathMap\":["; for (int i = 0; i < 100; ++i) o << (i ? "," : "") << deathMap[i];
@@ -485,19 +492,21 @@ private:
 
     // Plain-language read-out. It is a summary of what the cells are doing, not a real thought.
     void updateThought() {
-        float nearHaz = 0, mid = 0, nearSolid = 0;
-        for (int r = 0; r < Vision::ROWS; ++r) {
-            nearHaz = std::max(nearHaz, std::max(vision.hazard[r * Vision::COLS + 0], vision.hazard[r * Vision::COLS + 1]));
-            mid = std::max(mid, std::max(vision.hazard[r * Vision::COLS + 2], vision.hazard[r * Vision::COLS + 3]));
-            nearSolid = std::max(nearSolid, vision.solid[r * Vision::COLS + 1]);
-        }
-        const float farHaz = [&] { float f = 0; for (int r = 0; r < Vision::ROWS; ++r) f = std::max(f, std::max(vision.hazard[r * Vision::COLS + 4], vision.hazard[r * Vision::COLS + 5])); return f; }();
+        float nearHaz = 0, mid = 0, nearSolid = 0, farHaz = 0;
+        for (int r = 0; r < Vision::ROWS; ++r)
+            for (int c = 0; c < Vision::COLS; ++c) {
+                const float h = vision.hazard[r * Vision::COLS + c];
+                if (c <= 2) nearHaz = std::max(nearHaz, h);          // closer than ~2 blocks
+                else if (c <= 6) mid = std::max(mid, h);             // ~2 to 6 blocks
+                else farHaz = std::max(farHaz, h);
+                if (c <= 1 && r >= 2 && r <= 5) nearSolid = std::max(nearSolid, vision.solid[r * Vision::COLS + c]);  // above the floor
+            }
         std::string t;
         if (pressed_) t = "Decided to jump!";
         else if (urge > 0.7) t = "Getting ready to jump...";
         else if (nearHaz > 0.25) t = "Sees a hazard RIGHT in front of it!";
         else if (mid > 0.25) t = "Sees a hazard coming up fast.";
-        else if (farHaz > 0.25) t = "Sees a hazard farHaz ahead.";
+        else if (farHaz > 0.25) t = "Sees a hazard far ahead.";
         else if (nearSolid > 0.4) t = "Sees a wall or block ahead.";
         else t = "Nothing dangerous in sight.";
         lastThought = t;
