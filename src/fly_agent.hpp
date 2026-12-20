@@ -112,7 +112,8 @@ struct AgentSettings {
     double painHz = 100, painMs = 150;       // dopamine "ouch" on death
     double bestHz = 100, bestMs = 250;       // big reward: new best
     double jumpHz = 35, jumpMs = 90;         // small reward: got past a hazard
-    int onSpikes = 14, offSpikes = 9;        // jump cells' spikes in the last 50 ms: press / let go
+    int onSpikes = 17, offSpikes = 12;       // jump cells' spikes in the last 50 ms: press / let go
+    double blurCols = 0.6, blurRows = 0.4;   // eye cells see a little of the neighbouring patches too (overlapping view), so what it learns about one distance carries over to the next
     int bestEveryPercent = 3;                // after passing the old best, another reward every N %
 };
 
@@ -170,7 +171,7 @@ public:
         flushPain();
         brain.reset();
         painLeftMs_ = painRestMs_ = 0;
-        frameNo_ = 0; nextCluster_ = 0; curPresses_.clear(); pendingClears_.clear(); pendingEnds_.clear(); warmup_ = 3; lastPx_ = 0; lastAirFrame_ = lastPressFrame_ = -1000; prevGrounded_ = true;
+        frameNo_ = 0; nextCluster_ = 0; curPresses_.clear(); pendingClears_.clear(); pendingEnds_.clear(); warmup_ = 3; adaptInit_ = false; lastPx_ = 0; lastAirFrame_ = lastPressFrame_ = -1000; prevGrounded_ = true;
         pressed_ = false; pressed = false; urge = 0;
         std::fill(std::begin(winSpikes_), std::end(winSpikes_), 0);
         rewardLeftMs_ = 0; rewardHz_ = 0;
@@ -193,7 +194,7 @@ public:
         // A sudden jump in position (an old reading right after a reset, a teleport) must never be
         // mistaken for gameplay: sit out a few frames, skip every hazard that is already behind us,
         // and let the brain see nothing and press nothing meanwhile.
-        if (frameNo_ > 0 && (px < lastPx_ - 1.f || px > lastPx_ + 80.f)) warmup_ = 3;
+        if (frameNo_ > 0 && (px < lastPx_ - 1.f || px > lastPx_ + 80.f)) { warmup_ = 3; adaptInit_ = false; }
         lastPx_ = px;
         if (warmup_ > 0) {
             --warmup_;
@@ -206,6 +207,8 @@ public:
 
         // 1. eyes
         computeVision(*scene_, px, py, vision);
+        adaptSolid();
+        blurDrive();
         brain.setDrive(driveFromVision());
 
         // 2. dopamine drip (reward events that were queued)
@@ -416,6 +419,8 @@ private:
     size_t nextCluster_ = 0;
     int lastAirFrame_ = -1000, lastPressFrame_ = -1000;
     bool prevGrounded_ = true;
+    float solidAvg_[Vision::ZONES] = {0}, solidDrive_[Vision::ZONES] = {0}, hazDrive_[Vision::ZONES] = {0};
+    bool adaptInit_ = false;
     int warmup_ = 3;
     float lastPx_ = 0;
     double painLeftMs_ = 0, painRestMs_ = 0;
@@ -454,11 +459,42 @@ public:
     }
 
 private:
+    // Eyes get used to things that never change (the floor under the cube): that part fades out of what
+    // the eye cells are driven by, while anything NEW (a block coming into view) still gets through.
+    // The picture on the dashboard still shows everything.
+    void adaptSolid() {
+        constexpr float alpha = 1.f / 36.f;  // ~0.6 s
+        for (int z = 0; z < Vision::ZONES; ++z) {
+            if (!adaptInit_) solidAvg_[z] = vision.solid[z];
+            solidAvg_[z] += (vision.solid[z] - solidAvg_[z]) * alpha;
+            solidDrive_[z] = std::max(0.f, vision.solid[z] - 0.9f * solidAvg_[z]);
+        }
+        adaptInit_ = true;
+    }
+    void blurOne(const float* in, float* out) const {
+        constexpr int C = Vision::COLS, R = Vision::ROWS;
+        const float bc = static_cast<float>(S.blurCols), br = static_cast<float>(S.blurRows);
+        for (int r = 0; r < R; ++r)
+            for (int c = 0; c < C; ++c) {
+                float m = in[r * C + c];
+                if (c > 0) m = std::max(m, bc * in[r * C + c - 1]);
+                if (c < C - 1) m = std::max(m, bc * in[r * C + c + 1]);
+                if (r > 0) m = std::max(m, br * in[(r - 1) * C + c]);
+                if (r < R - 1) m = std::max(m, br * in[(r + 1) * C + c]);
+                out[r * C + c] = m;
+            }
+    }
+    void blurDrive() {
+        blurOne(vision.hazard, hazDrive_);
+        float tmp[Vision::ZONES];
+        std::copy(std::begin(solidDrive_), std::end(solidDrive_), tmp);
+        blurOne(tmp, solidDrive_);
+    }
     std::vector<std::pair<uint32_t, float>> driveFromVision() {
         drive_.clear();
         for (size_t k = 0; k < eyeCell_.size(); ++k) {
             const int z = eyeZone_[k];
-            const float c = eyeChannel_[k] ? vision.solid[z] : vision.hazard[z];
+            const float c = eyeChannel_[k] ? solidDrive_[z] : hazDrive_[z];
             if (c > 0.02f) drive_.push_back({eyeCell_[k], static_cast<float>(c * (eyeChannel_[k] ? S.solidHz : S.hazardHz))});
         }
         return drive_;
