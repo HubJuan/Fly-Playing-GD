@@ -1,0 +1,273 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fly Brain Dashboard</title>
+<style>
+:root{
+  --bg:#f5f4f0; --card:#ffffff; --ink:#1d1d1b; --mute:#6b6a64; --line:#e3e1da;
+  --red:#d9372b; --red-soft:#fbe3e0; --blue:#3b6fb6; --green:#2f8f5b; --green-soft:#def2e7; --amber:#c98a12; --amber-soft:#fbefd2;
+  --grid:#ecebe5; --accent:#1d1d1b;
+}
+@media (prefers-color-scheme: dark){
+  :root{ --bg:#141413; --card:#1f1f1d; --ink:#efeee9; --mute:#9b9a92; --line:#33322f;
+    --red:#ef5a4d; --red-soft:#3a1f1c; --blue:#6f9be0; --green:#4cc386; --green-soft:#1c3328; --amber:#e3a93a; --amber-soft:#382c12; --grid:#2a2a28; --accent:#efeee9; }
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif}
+.wrap{max-width:1100px;margin:0 auto;padding:20px 16px 60px}
+header{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:16px}
+h1{font-size:22px;margin:0;font-weight:650;letter-spacing:-.01em}
+.chip{font-size:13px;padding:3px 10px;border-radius:99px;background:var(--card);border:1px solid var(--line);color:var(--mute)}
+.chip.live{color:var(--green);border-color:var(--green)}
+.chip.warn{color:var(--amber);border-color:var(--amber)}
+.grid{display:grid;gap:14px;grid-template-columns:repeat(12,1fr)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;min-width:0}
+.card h2{font-size:12px;letter-spacing:.07em;text-transform:uppercase;color:var(--mute);margin:0 0 12px;font-weight:600}
+.c4{grid-column:span 4}.c5{grid-column:span 5}.c6{grid-column:span 6}.c7{grid-column:span 7}.c8{grid-column:span 8}.c12{grid-column:span 12}
+@media (max-width:860px){.c4,.c5,.c6,.c7,.c8{grid-column:span 12}}
+.thought{font-size:24px;font-weight:620;line-height:1.2;min-height:58px;letter-spacing:-.01em}
+.mood{display:inline-block;margin-top:8px;padding:2px 10px;border-radius:99px;font-size:13px;font-weight:600}
+.mood.calm{background:var(--grid);color:var(--mute)}
+.mood.hurt{background:var(--red-soft);color:var(--red)}
+.mood.happy{background:var(--green-soft);color:var(--green)}
+.mood.loading{background:var(--amber-soft);color:var(--amber)}
+.meter{height:12px;border-radius:99px;background:var(--grid);overflow:hidden;margin-top:6px;position:relative}
+.meter>i{display:block;height:100%;background:var(--blue);width:0;transition:width .1s}
+.meter .mark{position:absolute;top:0;bottom:0;width:2px;background:var(--ink);opacity:.5}
+.jumpflash{margin-top:12px;padding:10px;border-radius:10px;text-align:center;font-weight:700;letter-spacing:.04em;background:var(--grid);color:var(--mute);transition:background .08s,color .08s}
+.jumpflash.on{background:var(--green);color:#fff}
+.small{font-size:13px;color:var(--mute)}
+canvas{width:100%;display:block}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.stat b{display:block;font-size:24px;font-weight:650;letter-spacing:-.01em}
+.stat span{font-size:12px;color:var(--mute)}
+.legend{display:flex;gap:14px;font-size:12px;color:var(--mute);margin-top:8px;flex-wrap:wrap}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px;vertical-align:-1px}
+.events{list-style:none;margin:0;padding:0;max-height:290px;overflow:auto}
+.events li{padding:7px 0;border-bottom:1px solid var(--line);font-size:14px;display:flex;gap:10px}
+.events li:last-child{border:0}
+.events .dot{flex:none;width:9px;height:9px;border-radius:50%;margin-top:6px;background:var(--mute)}
+.dot.pain{background:var(--red)}.dot.best{background:var(--green)}.dot.clear{background:var(--blue)}.dot.jump{background:var(--amber)}
+.btns{display:flex;flex-wrap:wrap;gap:8px}
+button{font:inherit;font-size:14px;padding:8px 14px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer}
+button:hover{border-color:var(--ink)}
+button.on{background:var(--accent);color:var(--bg);border-color:var(--accent)}
+button.danger:hover{border-color:var(--red);color:var(--red)}
+input[type=text]{font:inherit;font-size:14px;padding:8px 10px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);width:150px}
+select{font:inherit;font-size:14px;padding:8px 10px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:10px}
+.slider{display:grid;grid-template-columns:150px 1fr 44px;gap:10px;align-items:center;margin:8px 0;font-size:14px}
+input[type=range]{width:100%}
+details{margin-top:8px} summary{cursor:pointer;color:var(--mute);font-size:13px}
+details p{font-size:14px;margin:8px 0}
+#toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--accent);color:var(--bg);padding:10px 16px;border-radius:10px;opacity:0;transition:opacity .2s;pointer-events:none;font-size:14px}
+#toast.show{opacity:1}
+.beat{background:var(--green-soft);color:var(--green);padding:10px 14px;border-radius:10px;font-weight:650;margin-bottom:14px;display:none}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Fly Brain plays Geometry Dash</h1>
+    <span class="chip" id="status">connecting…</span>
+    <span class="chip" id="levelchip"></span>
+  </header>
+  <div class="beat" id="beat">It beat the level!</div>
+
+  <div class="grid">
+    <div class="card c5">
+      <h2>What the fly is thinking</h2>
+      <div class="thought" id="thought">…</div>
+      <span class="mood calm" id="mood">calm</span>
+      <div class="row" style="margin-top:16px"><span class="small">Urge to jump</span></div>
+      <div class="meter"><i id="urge"></i><span class="mark" style="left:66.6%"></span></div>
+      <div class="small" style="margin-top:4px">It jumps when the bar passes the line.</div>
+      <div class="jumpflash" id="flash">NOT JUMPING</div>
+    </div>
+
+    <div class="card c7">
+      <h2>What the fly sees</h2>
+      <canvas id="eye" width="700" height="300"></canvas>
+      <div class="legend"><span><i style="background:var(--red)"></i>danger (spikes, saws)</span><span><i style="background:var(--blue)"></i>solid blocks and ground</span><span>→ ahead of the player (left = right in front)</span></div>
+      <div class="small" style="margin-top:6px">This picture goes only to the fly's brain. It is not drawn in the game.</div>
+    </div>
+
+    <div class="card c4">
+      <h2>This level</h2>
+      <div class="stats">
+        <div class="stat"><b id="attempts">0</b><span>attempts</span></div>
+        <div class="stat"><b id="best">0%</b><span>best</span></div>
+        <div class="stat"><b id="last">0%</b><span>last try</span></div>
+        <div class="stat"><b id="now">0%</b><span>right now</span></div>
+        <div class="stat"><b id="time">0m</b><span>time played</span></div>
+        <div class="stat"><b id="speed">–</b><span>brain speed</span></div>
+      </div>
+    </div>
+
+    <div class="card c8">
+      <h2>Is it getting better?</h2>
+      <canvas id="hist" width="800" height="210"></canvas>
+      <div class="legend"><span><i style="background:var(--blue);opacity:.35"></i>each attempt</span><span><i style="background:var(--blue)"></i>average of the last 10</span></div>
+    </div>
+
+    <div class="card c8">
+      <h2>Where it dies</h2>
+      <canvas id="deaths" width="800" height="150"></canvas>
+      <div class="small" id="deathtext" style="margin-top:6px"></div>
+    </div>
+
+    <div class="card c4">
+      <h2>What kills it</h2>
+      <canvas id="killers" width="300" height="130"></canvas>
+      <div class="small" id="learntext" style="margin-top:10px"></div>
+    </div>
+
+    <div class="card c6">
+      <h2>What just happened</h2>
+      <ul class="events" id="events"></ul>
+    </div>
+
+    <div class="card c6">
+      <h2>Controls</h2>
+      <div class="btns" id="speedbtns">
+        <button data-c="speed" data-v="pause">⏸ Pause</button>
+        <button data-c="speed" data-v="slow">Slow-mo</button>
+        <button data-c="speed" data-v="normal">Normal</button>
+        <button data-c="speed" data-v="fast">Fast-forward</button>
+      </div>
+      <div class="row">
+        <button data-c="replay" data-v="1" id="replaybtn">▶ Watch its best run</button>
+        <button data-c="replay" data-v="0" id="stopreplay" style="display:none">Stop watching</button>
+      </div>
+      <h2 style="margin-top:18px">Brains</h2>
+      <div class="row" style="margin-top:0">
+        <input type="text" id="saveName" placeholder="name" maxlength="24" value="my-fly">
+        <button id="saveBtn">Save brain</button>
+      </div>
+      <div class="row">
+        <select id="slotSel"><option value="">(no saved brains yet)</option></select>
+        <button id="loadBtn">Load brain</button>
+        <button id="newBtn" class="danger">New fly</button>
+      </div>
+      <h2 style="margin-top:18px">How it feels</h2>
+      <div class="slider"><span>Ouch (dying)</span><input type="range" id="s_painHz" min="20" max="200" step="5"><b id="v_painHz"></b></div>
+      <div class="slider"><span>New best</span><input type="range" id="s_bestHz" min="20" max="200" step="5"><b id="v_bestHz"></b></div>
+      <div class="slider"><span>Got past a hazard</span><input type="range" id="s_jumpHz" min="0" max="100" step="5"><b id="v_jumpHz"></b></div>
+      <details><summary>How does the fly learn?</summary>
+        <p>The fly gets only the picture on the left. When it dies, the “ouch” cells of its brain fire. When it reaches a new best, its reward cells fire a lot. When it gets past a hazard they fire a little. The connections that were just active change, so over many tries it does more of what felt good. Nobody tells it where to jump.</p>
+      </details>
+    </div>
+  </div>
+</div>
+<div id="toast"></div>
+
+<script>
+const $ = id => document.getElementById(id);
+const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+let S = null, sliderBusy = 0, lastToast = "";
+
+function cmd(name, value){ return fetch('/cmd?name='+encodeURIComponent(name)+'&value='+encodeURIComponent(value??''), {method:'POST'}).catch(()=>{}); }
+function toast(t){ const e=$('toast'); e.textContent=t; e.classList.add('show'); clearTimeout(toast.t); toast.t=setTimeout(()=>e.classList.remove('show'),2600); }
+
+document.querySelectorAll('button[data-c]').forEach(b=>b.onclick=()=>cmd(b.dataset.c,b.dataset.v));
+$('saveBtn').onclick=()=>{ const n=$('saveName').value.trim().replace(/[^A-Za-z0-9_-]/g,'-'); if(n) cmd('save',n); };
+$('loadBtn').onclick=()=>{ const v=$('slotSel').value; if(v) cmd('load',v); };
+$('newBtn').onclick=()=>{ if(confirm('Start a brand new fly? It will forget everything it learned (saved brains are not deleted).')) cmd('newfly'); };
+['painHz','bestHz','jumpHz'].forEach(k=>{
+  const s=$('s_'+k);
+  s.oninput=()=>{ sliderBusy=Date.now(); $('v_'+k).textContent=s.value; };
+  s.onchange=()=>cmd(k,s.value);
+});
+
+function fmtTime(s){ s=Math.round(s); const h=Math.floor(s/3600), m=Math.floor(s%3600/60); return h? h+'h '+m+'m' : m+'m '+(s%60)+'s'; }
+function pc(x){ return (x||0).toFixed(0)+'%'; }
+
+function drawEye(){
+  const c=$('eye'), g=c.getContext('2d'), W=c.width, H=c.height; g.clearRect(0,0,W,H);
+  const COLS=6, ROWS=4, padL=70, cw=(W-padL-4)/COLS, ch=(H-4)/ROWS;
+  g.font='13px system-ui'; g.fillStyle=css('--mute');
+  // row 0 is lowest; draw top = highest row
+  for(let r=0;r<ROWS;r++){
+    const y=(ROWS-1-r)*ch+2;
+    for(let k=0;k<COLS;k++){
+      const x=padL+k*cw, z=r*COLS+k;
+      g.fillStyle=css('--grid'); g.fillRect(x+2,y+2,cw-4,ch-4);
+      const sv=S?S.solid[z]:0, hv=S?S.hazard[z]:0;
+      if(sv>0){ g.globalAlpha=.15+.85*sv; g.fillStyle=css('--blue'); g.fillRect(x+2,y+2,cw-4,ch-4); g.globalAlpha=1; }
+      if(hv>0){ g.globalAlpha=.25+.75*hv; g.fillStyle=css('--red'); g.fillRect(x+2+cw*0.12,y+2+ch*0.12,cw-4-cw*0.24,ch-4-ch*0.24); g.globalAlpha=1; }
+    }
+  }
+  // the player, to the left of the grid, at the middle height
+  const py=(ROWS-1-1)*ch+2+ch*0.5;
+  g.fillStyle=css('--ink'); g.fillRect(padL-34,py-14,28,28);
+  g.fillStyle=css('--bg'); g.fillRect(padL-27,py-6,5,5); g.fillRect(padL-15,py-6,5,5);
+}
+
+function lineChart(canvas, ys, opts){
+  const g=canvas.getContext('2d'), W=canvas.width, H=canvas.height; g.clearRect(0,0,W,H);
+  const L=34,B=20,T=6,R=6, w=W-L-R, h=H-B-T;
+  g.font='12px system-ui'; g.fillStyle=css('--mute'); g.strokeStyle=css('--grid'); g.lineWidth=1;
+  for(let v=0;v<=100;v+=25){ const y=T+h-(v/100)*h; g.beginPath(); g.moveTo(L,y); g.lineTo(W-R,y); g.stroke(); g.fillText(v+'%',2,y+4); }
+  if(!ys.length){ g.fillText('Waiting for the first attempts…',L+10,T+h/2); return; }
+  const n=ys.length, X=i=> L+(n>1? i/(n-1):0.5)*w, Y=v=> T+h-(v/100)*h;
+  g.fillStyle=css('--blue'); g.globalAlpha=.35;
+  ys.forEach((v,i)=>{ g.beginPath(); g.arc(X(i),Y(v),2.6,0,6.3); g.fill(); }); g.globalAlpha=1;
+  g.strokeStyle=css('--blue'); g.lineWidth=2.5; g.beginPath();
+  ys.forEach((v,i)=>{ let s=0,c=0; for(let j=Math.max(0,i-9);j<=i;j++){s+=ys[j];c++;} const y=Y(s/c); i? g.lineTo(X(i),y):g.moveTo(X(i),y); }); g.stroke();
+  g.fillStyle=css('--mute'); g.fillText('attempt 1',L,H-4); g.textAlign='right'; g.fillText('attempt '+n+' (last 400)',W-R,H-4); g.textAlign='left';
+}
+
+function drawDeaths(){
+  const c=$('deaths'), g=c.getContext('2d'), W=c.width, H=c.height; g.clearRect(0,0,W,H);
+  const d=S?S.deathMap:new Array(100).fill(0), mx=Math.max(1,...d), L=6,B=18,w=W-L*2, h=H-B-4, bw=w/100;
+  d.forEach((v,i)=>{ const bh=v/mx*h; g.fillStyle = v===mx&&v>0? css('--red'): css('--red'); g.globalAlpha = v===mx&&v>0?1:.55; g.fillRect(L+i*bw+0.5,4+h-bh,bw-1,bh); });
+  g.globalAlpha=1; g.fillStyle=css('--mute'); g.font='12px system-ui';
+  [0,25,50,75,100].forEach(v=>{ g.textAlign=v===100?'right':v===0?'left':'center'; g.fillText(v+'%',L+v/100*w,H-3); }); g.textAlign='left';
+  const tot=d.reduce((a,b)=>a+b,0);
+  if(tot){ let bi=0; d.forEach((v,i)=>{if(v>d[bi])bi=i;}); $('deathtext').textContent='It dies most at '+bi+'–'+(bi+1)+'% of the level ('+d[bi]+' of '+tot+' deaths).'; }
+  else $('deathtext').textContent='No deaths yet.';
+}
+
+function drawKillers(){
+  const c=$('killers'), g=c.getContext('2d'), W=c.width, H=c.height; g.clearRect(0,0,W,H);
+  const k=S?S.killers:{spike:0,block:0,other:0}, items=[['Spikes / saws',k.spike],['Blocks / walls',k.block],['Other',k.other]], mx=Math.max(1,...items.map(i=>i[1]));
+  g.font='13px system-ui'; items.forEach((it,i)=>{ const y=8+i*40; g.fillStyle=css('--mute'); g.fillText(it[0]+'  '+it[1],0,y+10); g.fillStyle=css('--red'); g.globalAlpha=.85; g.fillRect(0,y+16,(W)*it[1]/mx*.98,10); g.globalAlpha=1; });
+}
+
+function render(){
+  if(!S) return;
+  const st=S.speed||'normal';
+  $('status').textContent = !S.ready? 'loading brain…' : S.replay? 'watching its best run' : S.paused? 'paused' : st==='fast'? 'fast-forward' : st==='slow'? 'slow-mo':'playing';
+  $('status').className='chip '+(!S.ready||S.paused?'warn':'live');
+  $('levelchip').textContent = S.level? 'level '+S.level : 'no level open';
+  $('thought').textContent = S.replay? 'Replaying the jumps from its best attempt.' : S.thought||'…';
+  $('mood').textContent = {calm:'calm',hurt:'hurting',happy:'feeling good',loading:'waking up'}[S.mood]||S.mood; $('mood').className='mood '+S.mood;
+  $('urge').style.width=Math.min(100,S.urge/1.5*100)+'%';
+  $('flash').textContent = S.pressed? 'JUMPING!':'NOT JUMPING'; $('flash').className='jumpflash'+(S.pressed?' on':'');
+  $('attempts').textContent=S.attempts; $('best').textContent=pc(S.best); $('last').textContent=pc(S.last); $('now').textContent=pc(S.now);
+  $('time').textContent=fmtTime(S.playSeconds);
+  $('speed').textContent = S.frameMs>0? Math.round(1000/Math.max(1,S.frameMs))+' fps' : '–';
+  $('beat').style.display=S.beat?'block':'none';
+  $('replaybtn').style.display=S.replay?'none':''; $('stopreplay').style.display=S.replay?'':'none'; $('replaybtn').disabled=!S.hasReplay;
+  document.querySelectorAll('#speedbtns button').forEach(b=>b.classList.toggle('on', (b.dataset.v==='pause'&&S.paused)||(!S.paused&&b.dataset.v===st)));
+  $('events').innerHTML=(S.events||[]).map(e=>'<li><span class="dot '+e.k+'"></span><span>'+e.x.replace(/</g,'&lt;')+'</span></li>').join('')||'<li><span class="small">Nothing yet.</span></li>';
+  $('learntext').textContent = S.learned? 'Its brain has rewired by '+S.learned.jump.toFixed(1)+'% so far.' : '';
+  if(Date.now()-sliderBusy>1500) ['painHz','bestHz','jumpHz'].forEach(k=>{ $('s_'+k).value=S.settings[k]; $('v_'+k).textContent=Math.round(S.settings[k]); });
+  const sel=$('slotSel'), want=(S.slots||[]), cur=[...sel.options].map(o=>o.value).filter(Boolean).join('|');
+  if(want.join('|')!==cur){ const keep=sel.value; sel.innerHTML=want.length? want.map(s=>'<option>'+s+'</option>').join('') : '<option value="">(no saved brains yet)</option>'; if(want.includes(keep)) sel.value=keep; }
+  drawEye(); lineChart($('hist'),S.history||[]); drawDeaths(); drawKillers();
+  if(S.toast && S.toast!==lastToast){ toast(S.toast); }
+  lastToast=S.toast||'';
+}
+
+async function tick(){
+  try{ const r=await fetch('/state',{cache:'no-store'}); S=await r.json(); render(); }
+  catch(e){ $('status').textContent='game not running'; $('status').className='chip warn'; }
+  setTimeout(tick, 150);
+}
+tick();
+</script>
+</body>
+</html>

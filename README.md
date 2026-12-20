@@ -1,0 +1,67 @@
+# Fly Brain plays Geometry Dash
+
+A real fruit fly brain (the published FlyWire connectome: 138,639 neurons, 2.7 million connections) plays
+Geometry Dash. It feels **pain** when it dies, a **big reward** for a new best and a **small reward** for getting
+past a hazard. A dashboard in your browser shows what it sees, what it "thinks", and whether it is improving.
+
+For GD **2.2091**, Geode **6.0.0**, Windows. Classic (non-platformer) levels. Cube levels work best.
+
+## Honest status (read this first)
+
+* **The Geode part has not been compiled or run in the real game.** I could not build it where I wrote it.
+  The brain, learning, vision, save/load, replay timing and dashboard server were built and tested on Linux, and every
+  Geode / GD function used was checked against the 2.2091 bindings and Geode SDK source. An independent read found no
+  compile errors, but expect to fix small things on first build.
+* **Learning is weak so far.** Tested on a stand-in game (a simple cube runner, same code path, same inputs):
+  seed 1 improved from about 24% to 30% of the level while the no-learning control stayed flat; a longer seed 2 run
+  improved only about 1 point vs a flat control. So there is a real signal but it is small. Expect to tune the reward and
+  pain sliders and the thresholds, and expect many attempts. It may not beat hard levels. Start with an easy one.
+* **The memory rule is something I added, not pure fly biology.** The fly's own learning centre (mushroom body)
+  barely receives vision in the real wiring, and pairing a scene with pain through it changed nothing measurable.
+  So learning happens on the synapses feeding the fly's "jump" cells (descending cells driven by vision, the same
+  looming-reaction route real flies use to take off). Rule: pain or reward strengthens or weakens whichever connections
+  were just active, depending on whether the jump cells were firing. No AI, no trajectory, no jump timing is given to it.
+* **Its eyes are my design.** It sees 6 columns ahead x 4 rows around the player: hazards (red channel) and solid
+  blocks (other channel). It gets no speed, no jump arc and no hints. Which eye cell watches which patch was chosen once
+  at random and is fixed.
+
+## Build it (Windows)
+
+1. Install Geode: https://docs.geode-sdk.org/getting-started/ (Geode CLI, set up the SDK, install the toolchain).
+2. In this folder:
+   ```
+   geode build
+   ```
+   This produces `yourname.fly-brain.geode`. Put it in your Geode `mods` folder (or use `geode install`).
+3. Before publishing it anywhere, change `id` and `developer` in `mod.json`.
+
+`resources/brain.bin` (16 MB) and `resources/roles.json` are already generated. To rebuild them from the public data:
+```
+pip install pandas pyarrow scipy numpy
+python tools/prepare_brain.py --shiu <Drosophila_brain_model> --annot <flywire_annotations/supplemental_files> --out resources
+```
+(`Drosophila_brain_model` = github.com/philshiu/Drosophila_brain_model, `flywire_annotations` = github.com/flyconnectome/flywire_annotations.)
+
+## Using it
+
+1. Start GD, open any level. The dashboard opens in your browser (or go to http://127.0.0.1:8765/). It only works on
+   your own computer.
+2. The fly plays. Your clicks are ignored while it does (turn **Fly plays** off in the mod settings to play yourself).
+3. Dashboard: what it sees, its thought and urge-to-jump bar, attempts/best, an "is it getting better" graph, a death map,
+   what kills it, an event feed, speed buttons (pause, slow-mo, normal, fast-forward), **Watch its best run**,
+   **Save / Load brain**, **New fly**, and sliders for how strong ouch / new-best / small reward feel.
+4. Its brain is autosaved every 20 deaths and on quitting the level, and restored next launch.
+
+## Notes
+
+* It never looks at your screen. It reads the level's objects from the game, so you can use other windows. Keep GD open
+  behind them; a minimized game may throttle.
+* The game runs on a fixed 1/60 s step, so the game waits for the brain. If your PC is slow the game just looks slower.
+  Fast-forward skips the waiting but the game's own death animation still plays.
+* The brain saves are named files in the mod's save folder under `brains/`.
+* Moving the thresholds: `AgentSettings` in `src/fly_agent.hpp` (jump-cell spike thresholds, reward sizes) and `Params`
+  in `src/brain.hpp` (`jEta` learning speed, `noiseHz` random twitching).
+
+## Test tools (Linux/anywhere with g++)
+`tools/mock_gd.cpp` (stand-in game: `mock_gd resources 300 learn|nolearn seed on off jEta dt noise`),
+`tools/probe_vision.cpp`, `tools/brain_probe.cpp`, `tools/agent_selftest.cpp`.

@@ -1,0 +1,38 @@
+{
+  "geode": "6.0.0",
+  "gd": { "win": "2.2091" },
+  "id": "yourname.fly-brain",
+  "name": "Fly Brain",
+  "version": "v0.1.0",
+  "developer": "yourname",
+  "description": "A real fruit fly brain (the published FlyWire connectome) learns to play Geometry Dash from pain and reward. Watch it on a dashboard in your browser.",
+  "resources": {
+    "files": [
+      "resources/brain.bin",
+      "resources/roles.json",
+      "resources/dashboard.html"
+    ]
+  },
+  "settings": {
+    "fly-plays": {
+      "type": "bool",
+      "default": true,
+      "name": "Fly plays",
+      "description": "While on, the fly brain plays every classic-mode level you open (your own clicks are ignored). Turn off to play normally."
+    },
+    "auto-open": {
+      "type": "bool",
+      "default": true,
+      "name": "Open the dashboard automatically",
+      "description": "Opens the dashboard in your browser the first time a level starts."
+    },
+    "port": {
+      "type": "int",
+      "default": 8765,
+      "min": 1024,
+      "max": 65535,
+      "name": "Dashboard port",
+      "description": "The dashboard is at http://127.0.0.1:PORT/ and can only be reached from this computer. Restart the game after changing it."
+    }
+  }
+}
