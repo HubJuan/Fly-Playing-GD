@@ -314,7 +314,7 @@ class $modify(FlyBaseLayer, GJBaseGameLayer) {
                 if (g.replay) {
                     held = g.agent.replayHeld(g.replayFrame++);
                 } else {
-                    held = g.agent.frame(p->getPositionX(), p->getPositionY(), pl->getCurrentPercent());
+                    held = g.agent.frame(p->getPositionX(), p->getPositionY(), pl->getCurrentPercent(), p->m_isOnGround);
                 }
                 applyHeld(this, g, held);
             } else if (!g.replay) {
