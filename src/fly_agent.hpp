@@ -426,19 +426,19 @@ private:
 
     // Plain-language read-out. It is a summary of what the cells are doing, not a real thought.
     void updateThought() {
-        float near = 0, mid = 0, nearSolid = 0;
+        float nearHaz = 0, mid = 0, nearSolid = 0;
         for (int r = 0; r < Vision::ROWS; ++r) {
-            near = std::max(near, std::max(vision.hazard[r * Vision::COLS + 0], vision.hazard[r * Vision::COLS + 1]));
+            nearHaz = std::max(nearHaz, std::max(vision.hazard[r * Vision::COLS + 0], vision.hazard[r * Vision::COLS + 1]));
             mid = std::max(mid, std::max(vision.hazard[r * Vision::COLS + 2], vision.hazard[r * Vision::COLS + 3]));
             nearSolid = std::max(nearSolid, vision.solid[r * Vision::COLS + 1]);
         }
-        const float far = [&] { float f = 0; for (int r = 0; r < Vision::ROWS; ++r) f = std::max(f, std::max(vision.hazard[r * Vision::COLS + 4], vision.hazard[r * Vision::COLS + 5])); return f; }();
+        const float farHaz = [&] { float f = 0; for (int r = 0; r < Vision::ROWS; ++r) f = std::max(f, std::max(vision.hazard[r * Vision::COLS + 4], vision.hazard[r * Vision::COLS + 5])); return f; }();
         std::string t;
         if (pressed_) t = "Decided to jump!";
         else if (urge > 0.7) t = "Getting ready to jump...";
-        else if (near > 0.25) t = "Sees a hazard RIGHT in front of it!";
+        else if (nearHaz > 0.25) t = "Sees a hazard RIGHT in front of it!";
         else if (mid > 0.25) t = "Sees a hazard coming up fast.";
-        else if (far > 0.25) t = "Sees a hazard far ahead.";
+        else if (farHaz > 0.25) t = "Sees a hazard farHaz ahead.";
         else if (nearSolid > 0.4) t = "Sees a wall or block ahead.";
         else t = "Nothing dangerous in sight.";
         lastThought = t;

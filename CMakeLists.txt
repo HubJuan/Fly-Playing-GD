@@ -17,4 +17,7 @@ if (WIN32)
     target_link_libraries(${PROJECT_NAME} ws2_32)
 endif()
 
+# The server file needs <winsock2.h>; Geode's precompiled header already pulled in the old <winsock.h>.
+set_source_files_properties(src/dash_server.cpp PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
+
 setup_geode_mod(${PROJECT_NAME})

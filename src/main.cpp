@@ -173,7 +173,7 @@ void applyHeld(GJBaseGameLayer* layer, Fly& g, bool held) {
     g.injecting = false;
 }
 
-void processCommands(PlayLayer* pl, Fly& g) {
+void flyProcessCommands(PlayLayer* pl, Fly& g) {
     for (auto& c : g.server.takeCommands()) {
         if (c.name == "speed") {
             if (c.value == "pause") g.paused = true;
@@ -277,7 +277,7 @@ class $modify(FlyBaseLayer, GJBaseGameLayer) {
             return;
         }
 
-        processCommands(pl, g);
+        flyProcessCommands(pl, g);
 
         if (g.paused) {
             if (++g.sincePublish >= 10) { g.sincePublish = 0; publish(g); }
