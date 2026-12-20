@@ -300,6 +300,8 @@ class $modify(FlyBaseLayer, GJBaseGameLayer) {
                     held = g.agent.frame(p->getPositionX(), p->getPositionY(), pl->getCurrentPercent());
                 }
                 applyHeld(this, g, held);
+            } else if (!g.replay) {
+                g.agent.deadTick();
             }
             GJBaseGameLayer::update(step);
             ++frames;
