@@ -165,7 +165,7 @@ public:
         flushPain();
         brain.reset();
         painLeftMs_ = painRestMs_ = 0;
-        frameNo_ = 0; nextCluster_ = 0; curPresses_.clear(); pendingClears_.clear();
+        frameNo_ = 0; nextCluster_ = 0; curPresses_.clear(); pendingClears_.clear(); warmup_ = 3; lastPx_ = 0;
         pressed_ = false; pressed = false; urge = 0;
         std::fill(std::begin(winSpikes_), std::end(winSpikes_), 0);
         rewardLeftMs_ = 0; rewardHz_ = 0;
@@ -174,6 +174,7 @@ public:
         std::fill(std::begin(vision.hazard), std::end(vision.hazard), 0.f);
         std::fill(std::begin(vision.solid), std::end(vision.solid), 0.f);
         percentNow = 0;
+        note("start", "--- New try #" + std::to_string(attempts + 1) + " starts ---");
     }
 
     // ---- API: one game frame (1/60 s) ----------------------------------------------------------
@@ -183,6 +184,20 @@ public:
         const auto t0 = clk::now();
         percentNow = percent;
         if (!ready || !scene_) return false;
+
+        // A sudden jump in position (an old reading right after a reset, a teleport) must never be
+        // mistaken for gameplay: sit out a few frames, skip every hazard that is already behind us,
+        // and let the brain see nothing and press nothing meanwhile.
+        if (frameNo_ > 0 && (px < lastPx_ - 1.f || px > lastPx_ + 80.f)) warmup_ = 3;
+        lastPx_ = px;
+        if (warmup_ > 0) {
+            --warmup_;
+            while (nextCluster_ < scene_->clusterEnd.size() && px > scene_->clusterEnd[nextCluster_] + 20.f) ++nextCluster_;
+            pendingClears_.clear();
+            pressed_ = pressed = false; urge = 0;
+            ++frameNo_;
+            return false;
+        }
 
         // 1. eyes
         computeVision(*scene_, px, py, vision);
@@ -204,23 +219,18 @@ public:
         const bool was = pressed_;
         if (!pressed_ && recent >= S.onSpikes) pressed_ = true;
         else if (pressed_ && recent < S.offSpikes) pressed_ = false;
-        if (pressed_ != was) { curPresses_.push_back(frameNo_); if (pressed_) note("jump", "Jumped!"); }
+        if (pressed_ != was) { curPresses_.push_back(frameNo_); if (pressed_) note("jump", "Jumped! (try #" + std::to_string(attempts + 1) + ", at " + pct(percent) + ")"); }
         pressed = pressed_;
 
         // 5. rewards from what just happened
-        // the first few frames after a reset can still report the old position: don't count anything yet,
-        // then skip every hazard group that is already behind where the run really starts
-        if (frameNo_ == 3) {
-            while (nextCluster_ < scene_->clusterEnd.size() && px > scene_->clusterEnd[nextCluster_] + 20.f) ++nextCluster_;
-        }
-        while (frameNo_ >= 3 && nextCluster_ < scene_->clusterEnd.size() && px > scene_->clusterEnd[nextCluster_] + 20.f) {
+        while (nextCluster_ < scene_->clusterEnd.size() && px > scene_->clusterEnd[nextCluster_] + 20.f) {
             ++nextCluster_;
             pendingClears_.push_back(frameNo_);  // paid only if it is still alive a moment later
         }
         while (!pendingClears_.empty() && frameNo_ - pendingClears_.front() >= CLEAR_DELAY_FRAMES) {
             pendingClears_.erase(pendingClears_.begin());
             queueReward(S.jumpHz, S.jumpMs);
-            note("clear", "Got past a hazard. Small reward.");
+            note("clear", "Got past a hazard. Small reward. (try #" + std::to_string(attempts + 1) + ", at " + pct(percentNow) + ")");
         }
         if (percent > nextBestMark_ && percent > bestAtStart_ && attemptsBeforeBestReward()) {
             queueReward(S.bestHz, S.bestMs);
@@ -390,6 +400,8 @@ private:
     const Scene* scene_ = nullptr;
     int frameNo_ = 0;
     size_t nextCluster_ = 0;
+    int warmup_ = 3;
+    float lastPx_ = 0;
     double painLeftMs_ = 0, painRestMs_ = 0;
     std::vector<int> pendingClears_;
     static constexpr int CLEAR_DELAY_FRAMES = 20;  // ~1/3 s alive after the hazard before it counts
