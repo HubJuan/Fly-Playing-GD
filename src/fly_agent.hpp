@@ -162,7 +162,9 @@ public:
 
     void beginAttempt(const Scene* scene) {
         scene_ = scene;
+        flushPain();
         brain.reset();
+        painLeftMs_ = painRestMs_ = 0;
         frameNo_ = 0; nextCluster_ = 0; curPresses_.clear(); pendingClears_.clear();
         pressed_ = false; pressed = false; urge = 0;
         std::fill(std::begin(winSpikes_), std::end(winSpikes_), 0);
@@ -206,7 +208,12 @@ public:
         pressed = pressed_;
 
         // 5. rewards from what just happened
-        while (nextCluster_ < scene_->clusterEnd.size() && px > scene_->clusterEnd[nextCluster_] + 20.f) {
+        // the first few frames after a reset can still report the old position: don't count anything yet,
+        // then skip every hazard group that is already behind where the run really starts
+        if (frameNo_ == 3) {
+            while (nextCluster_ < scene_->clusterEnd.size() && px > scene_->clusterEnd[nextCluster_] + 20.f) ++nextCluster_;
+        }
+        while (frameNo_ >= 3 && nextCluster_ < scene_->clusterEnd.size() && px > scene_->clusterEnd[nextCluster_] + 20.f) {
             ++nextCluster_;
             pendingClears_.push_back(frameNo_);  // paid only if it is still alive a moment later
         }
@@ -246,15 +253,30 @@ public:
         }
         // dying right after a hazard cancels the "got past it" reward that was still waiting
         if (!pendingClears_.empty()) pendingClears_.clear();
-        if (ready) {  // pain: the dopamine "ouch" cells fire while it is still looking at what killed it
+        if (ready) {  // pain: the "ouch" cells fire while it is still looking at what killed it
             brain.setReward(0);
             brain.setPain(S.painHz);
-            brain.run(S.painMs);
-            brain.setPain(0);
-            brain.run(60);
+            painLeftMs_ = S.painMs; painRestMs_ = 60;  // played out a frame at a time by deadTick() so the game does not hitch
         }
         note("pain", "Ouch! Died at " + pct(percent) + ".");
         pressed_ = pressed = false;
+    }
+
+    // Called once per game frame while the player is dead (the death animation): plays out the pain
+    // in small slices instead of one long freeze.
+    void deadTick() {
+        if (!ready) return;
+        if (painLeftMs_ > 0) {
+            brain.run(1000.0 / 60.0);
+            painLeftMs_ -= 1000.0 / 60.0;
+            if (painLeftMs_ <= 0) brain.setPain(0);
+        } else if (painRestMs_ > 0) {
+            brain.run(1000.0 / 60.0);
+            painRestMs_ -= 1000.0 / 60.0;
+        }
+    }
+    void flushPain() {  // finish any pain that is still playing out (the level reset came early)
+        while (ready && (painLeftMs_ > 0 || painRestMs_ > 0)) deadTick();
     }
 
     void onLevelComplete() {
@@ -368,6 +390,7 @@ private:
     const Scene* scene_ = nullptr;
     int frameNo_ = 0;
     size_t nextCluster_ = 0;
+    double painLeftMs_ = 0, painRestMs_ = 0;
     std::vector<int> pendingClears_;
     static constexpr int CLEAR_DELAY_FRAMES = 20;  // ~1/3 s alive after the hazard before it counts
     bool pressed_ = false;
