@@ -165,7 +165,7 @@ public:
         flushPain();
         brain.reset();
         painLeftMs_ = painRestMs_ = 0;
-        frameNo_ = 0; nextCluster_ = 0; curPresses_.clear(); pendingClears_.clear(); pendingEnds_.clear(); warmup_ = 3; lastPx_ = 0;
+        frameNo_ = 0; nextCluster_ = 0; curPresses_.clear(); pendingClears_.clear(); pendingEnds_.clear(); warmup_ = 3; lastPx_ = 0; lastAirFrame_ = lastPressFrame_ = -1000; prevGrounded_ = true;
         pressed_ = false; pressed = false; urge = 0;
         std::fill(std::begin(winSpikes_), std::end(winSpikes_), 0);
         rewardLeftMs_ = 0; rewardHz_ = 0;
@@ -179,7 +179,7 @@ public:
 
     // ---- API: one game frame (1/60 s) ----------------------------------------------------------
     // Returns whether jump should be held down during this frame.
-    bool frame(float px, float py, float percent) {
+    bool frame(float px, float py, float percent, bool grounded = true) {
         using clk = std::chrono::steady_clock;
         const auto t0 = clk::now();
         percentNow = percent;
@@ -219,12 +219,18 @@ public:
         const bool was = pressed_;
         if (!pressed_ && recent >= S.onSpikes) pressed_ = true;
         else if (pressed_ && recent < S.offSpikes) pressed_ = false;
-        if (pressed_ != was) { curPresses_.push_back(frameNo_); if (pressed_) note("jump", "Jumped! (try #" + std::to_string(attempts + 1) + ", at " + pct(percent) + ", x=" + num(px) + ", next hazard starts x=" + num(nextHazardX(px)) + ")"); }
+        if (pressed_ != was) { curPresses_.push_back(frameNo_); if (pressed_) lastPressFrame_ = frameNo_; }
+        // what the GAME says happened: the cube really left the ground (shortly after a press)
+        if (!grounded) lastAirFrame_ = frameNo_;
+        if (prevGrounded_ && !grounded && frameNo_ - lastPressFrame_ <= 8)
+            note("jump", "Jumped! (try #" + std::to_string(attempts + 1) + ", at " + pct(percent) + ", x=" + num(px) + ", next hazard starts x=" + num(nextHazardX(px)) + ")");
+        prevGrounded_ = grounded;
         pressed = pressed_;
 
         // 5. rewards from what just happened
         while (nextCluster_ < scene_->clusterEnd.size() && px > scene_->clusterEnd[nextCluster_] + 20.f) {
             ++nextCluster_;
+            if (frameNo_ - lastAirFrame_ > 45) continue;  // never left the ground near it: nothing to reward
             pendingClears_.push_back(frameNo_); pendingEnds_.push_back(scene_->clusterEnd[nextCluster_ - 1]);  // paid only if it is still alive a moment later
         }
         while (!pendingClears_.empty() && frameNo_ - pendingClears_.front() >= CLEAR_DELAY_FRAMES) {
@@ -401,6 +407,8 @@ private:
     const Scene* scene_ = nullptr;
     int frameNo_ = 0;
     size_t nextCluster_ = 0;
+    int lastAirFrame_ = -1000, lastPressFrame_ = -1000;
+    bool prevGrounded_ = true;
     int warmup_ = 3;
     float lastPx_ = 0;
     double painLeftMs_ = 0, painRestMs_ = 0;
