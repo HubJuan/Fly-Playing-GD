@@ -165,7 +165,7 @@ public:
         flushPain();
         brain.reset();
         painLeftMs_ = painRestMs_ = 0;
-        frameNo_ = 0; nextCluster_ = 0; curPresses_.clear(); pendingClears_.clear(); warmup_ = 3; lastPx_ = 0;
+        frameNo_ = 0; nextCluster_ = 0; curPresses_.clear(); pendingClears_.clear(); pendingEnds_.clear(); warmup_ = 3; lastPx_ = 0;
         pressed_ = false; pressed = false; urge = 0;
         std::fill(std::begin(winSpikes_), std::end(winSpikes_), 0);
         rewardLeftMs_ = 0; rewardHz_ = 0;
@@ -193,7 +193,7 @@ public:
         if (warmup_ > 0) {
             --warmup_;
             while (nextCluster_ < scene_->clusterEnd.size() && px > scene_->clusterEnd[nextCluster_] + 20.f) ++nextCluster_;
-            pendingClears_.clear();
+            pendingClears_.clear(); pendingEnds_.clear();
             pressed_ = pressed = false; urge = 0;
             ++frameNo_;
             return false;
@@ -219,18 +219,19 @@ public:
         const bool was = pressed_;
         if (!pressed_ && recent >= S.onSpikes) pressed_ = true;
         else if (pressed_ && recent < S.offSpikes) pressed_ = false;
-        if (pressed_ != was) { curPresses_.push_back(frameNo_); if (pressed_) note("jump", "Jumped! (try #" + std::to_string(attempts + 1) + ", at " + pct(percent) + ")"); }
+        if (pressed_ != was) { curPresses_.push_back(frameNo_); if (pressed_) note("jump", "Jumped! (try #" + std::to_string(attempts + 1) + ", at " + pct(percent) + ", x=" + num(px) + ", next hazard starts x=" + num(nextHazardX(px)) + ")"); }
         pressed = pressed_;
 
         // 5. rewards from what just happened
         while (nextCluster_ < scene_->clusterEnd.size() && px > scene_->clusterEnd[nextCluster_] + 20.f) {
             ++nextCluster_;
-            pendingClears_.push_back(frameNo_);  // paid only if it is still alive a moment later
+            pendingClears_.push_back(frameNo_); pendingEnds_.push_back(scene_->clusterEnd[nextCluster_ - 1]);  // paid only if it is still alive a moment later
         }
         while (!pendingClears_.empty() && frameNo_ - pendingClears_.front() >= CLEAR_DELAY_FRAMES) {
-            pendingClears_.erase(pendingClears_.begin());
+            const float endX = pendingEnds_.front();
+            pendingClears_.erase(pendingClears_.begin()); pendingEnds_.erase(pendingEnds_.begin());
             queueReward(S.jumpHz, S.jumpMs);
-            note("clear", "Got past a hazard. Small reward. (try #" + std::to_string(attempts + 1) + ", at " + pct(percentNow) + ")");
+            note("clear", "Got past a hazard. Small reward. (try #" + std::to_string(attempts + 1) + ", at " + pct(percentNow) + ", x=" + num(lastPx_) + ", it ended at x=" + num(endX) + ")");
         }
         if (percent > nextBestMark_ && percent > bestAtStart_ && attemptsBeforeBestReward()) {
             queueReward(S.bestHz, S.bestMs);
@@ -262,7 +263,7 @@ public:
             bestPresses = curPresses_; bestPressesAttempt = attempts;
         }
         // dying right after a hazard cancels the "got past it" reward that was still waiting
-        if (!pendingClears_.empty()) pendingClears_.clear();
+        pendingClears_.clear(); pendingEnds_.clear();
         if (ready) {  // pain: the "ouch" cells fire while it is still looking at what killed it
             brain.setReward(0);
             brain.setPain(S.painHz);
@@ -404,6 +405,7 @@ private:
     float lastPx_ = 0;
     double painLeftMs_ = 0, painRestMs_ = 0;
     std::vector<int> pendingClears_;
+    std::vector<float> pendingEnds_;
     static constexpr int CLEAR_DELAY_FRAMES = 20;  // ~1/3 s alive after the hazard before it counts
     bool pressed_ = false;
     std::vector<int> curPresses_;
@@ -453,6 +455,12 @@ private:
     }
     bool attemptsBeforeBestReward() const { return true; }
 
+    static std::string num(float v) { char b[32]; std::snprintf(b, sizeof b, "%.0f", v); return b; }
+    float nextHazardX(float px) const {
+        if (!scene_) return -1;
+        for (auto& o : scene_->objs) if (o.kind == 1 && o.x1 > px) return o.x0;
+        return -1;
+    }
     static std::string pct(float p) { char b[32]; std::snprintf(b, sizeof b, "%.0f%%", p); return b; }
     static std::string esc(const std::string& s) {
         std::string o;
