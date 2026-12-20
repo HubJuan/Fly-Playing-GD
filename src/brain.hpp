@@ -49,12 +49,12 @@ struct Params {
     double rateTauMs = 60.0;      // smoothing used for the rate read-outs
     // general reward/pain-gated rule on the synapses that feed the jump cells (authored)
     double jEta = 0.08;           // learning speed
-    double jPainTogether = 0.35;  // how strongly pain weakens "looking AND jumping" (a jump that was only badly timed should not be punished as hard as not jumping)
+    double jPainTogether = 0.15;  // how strongly pain weakens "looking AND jumping" (a jump that was only badly timed should not be punished as hard as not jumping)
     double jPainFlip = 1.2;       // after pain: how strongly "I was looking at this and did NOT act" is strengthened
     double jForgetPerSec = 0.002; // slow drift back to the original wiring
     double jTauMs = 350.0;        // how long a cell "remembers" it was just active
     float jMin = 0.2f, jMax = 3.0f;
-    double noiseHz = 6.0;         // background twitching of the jump cells (spontaneous activity = trial and error)
+    double noiseHz = 3.0;         // background twitching of the jump cells (spontaneous activity = trial and error)
     float eyeKcGain = 3.f;        // authored: strengthens eye-cell -> visual Kenyon cell synapses (paper used x8 for smell)
 };
 
