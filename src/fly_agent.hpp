@@ -163,7 +163,7 @@ public:
     void beginAttempt(const Scene* scene) {
         scene_ = scene;
         brain.reset();
-        frameNo_ = 0; nextCluster_ = 0; curPresses_.clear();
+        frameNo_ = 0; nextCluster_ = 0; curPresses_.clear(); pendingClears_.clear();
         pressed_ = false; pressed = false; urge = 0;
         std::fill(std::begin(winSpikes_), std::end(winSpikes_), 0);
         rewardLeftMs_ = 0; rewardHz_ = 0;
@@ -208,6 +208,10 @@ public:
         // 5. rewards from what just happened
         while (nextCluster_ < scene_->clusterEnd.size() && px > scene_->clusterEnd[nextCluster_] + 20.f) {
             ++nextCluster_;
+            pendingClears_.push_back(frameNo_);  // paid only if it is still alive a moment later
+        }
+        while (!pendingClears_.empty() && frameNo_ - pendingClears_.front() >= CLEAR_DELAY_FRAMES) {
+            pendingClears_.erase(pendingClears_.begin());
             queueReward(S.jumpHz, S.jumpMs);
             note("clear", "Got past a hazard. Small reward.");
         }
@@ -240,6 +244,8 @@ public:
             bestPercent = percent;
             bestPresses = curPresses_; bestPressesAttempt = attempts;
         }
+        // dying right after a hazard cancels the "got past it" reward that was still waiting
+        if (!pendingClears_.empty()) pendingClears_.clear();
         if (ready) {  // pain: the dopamine "ouch" cells fire while it is still looking at what killed it
             brain.setReward(0);
             brain.setPain(S.painHz);
@@ -362,6 +368,8 @@ private:
     const Scene* scene_ = nullptr;
     int frameNo_ = 0;
     size_t nextCluster_ = 0;
+    std::vector<int> pendingClears_;
+    static constexpr int CLEAR_DELAY_FRAMES = 20;  // ~1/3 s alive after the hazard before it counts
     bool pressed_ = false;
     std::vector<int> curPresses_;
     int winSpikes_[3] = {0, 0, 0};
