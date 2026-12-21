@@ -265,6 +265,14 @@ public:
     }
 
     // Copy of the plastic weights, used to snapshot "the best brain so far".
+    struct PainReport { int weakened = 0, strengthened = 0; double weakAmt = 0, strongAmt = 0; };
+    // What the last "ouch" did to the jump connections (read-only summary; clears the tally).
+    PainReport takePainReport() {
+        PainReport r;
+        for (auto& b : jDbg_) { if (b & 1) ++r.weakened; if (b & 2) ++r.strengthened; b = 0; }
+        r.weakAmt = dbgWeak_; r.strongAmt = dbgStrong_; dbgWeak_ = dbgStrong_ = 0;
+        return r;
+    }
     std::vector<float> snapshot() const { std::vector<float> o = factor_; o.insert(o.end(), jFactor_.begin(), jFactor_.end()); return o; }
     void restore(const std::vector<float>& f) {
         if (f.size() != factor_.size() + jFactor_.size()) return;
@@ -296,6 +304,8 @@ private:
     std::vector<uint64_t> jEdge_;
     std::vector<int32_t> jPre_, jPost_;   // slot of the sending cell, slot of the jump cell
     std::vector<float> jSign_, jFactor_;
+    std::vector<uint8_t> jDbg_;   // report only: which jump-input connections the last pain weakened (1) / strengthened (2)
+    double dbgWeak_ = 0, dbgStrong_ = 0;
     std::vector<float> preTrace_, postTrace_;
     std::vector<int> preCount_, postCount_;
     std::vector<int32_t> preSlotOf_, jumpSlotOf_;
@@ -438,6 +448,7 @@ private:
             const float flip = static_cast<float>(P.jPainFlip), pTog = static_cast<float>(P.jPainTogether);
             const float forget = static_cast<float>(1.0 - std::exp(-P.jForgetPerSec * tickS));
             const bool act = rewardD > 1e-3f || painD > 1e-3f;
+            if (jDbg_.size() != jEdge_.size()) jDbg_.assign(jEdge_.size(), 0);
             for (size_t s2 = 0; s2 < jEdge_.size(); ++s2) {
                 float f = jFactor_[s2];
                 if (act) {
@@ -449,6 +460,12 @@ private:
                         float alone = pre * (1.f - pj);          // looking at it, jump cell stayed quiet
                         float d = (rewardD - painD * pTog) * together + painD * flip * alone;
                         f += jSign_[s2] * dj * d;                // excitatory: stronger; inhibitory: weaker inhibition
+                        {   // bookkeeping only, for the "what just happened" report; never read by the learning itself
+                            const float wk = painD * pTog * together, st = painD * flip * alone;
+                            if (wk > 0.05f) jDbg_[s2] |= 1;
+                            if (st > 0.05f) jDbg_[s2] |= 2;
+                            dbgWeak_ += dj * wk; dbgStrong_ += dj * st;
+                        }
                     }
                 }
                 f += (1.f - f) * forget;
