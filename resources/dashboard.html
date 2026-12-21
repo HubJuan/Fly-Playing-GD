@@ -155,6 +155,7 @@ details p{font-size:14px;margin:8px 0}
       <div class="slider"><span>Ouch (dying)</span><input type="range" id="s_painHz" min="20" max="200" step="5"><b id="v_painHz"></b></div>
       <div class="slider"><span>New best</span><input type="range" id="s_bestHz" min="20" max="200" step="5"><b id="v_bestHz"></b></div>
       <div class="slider"><span>Got past a hazard</span><input type="range" id="s_jumpHz" min="0" max="100" step="5"><b id="v_jumpHz"></b></div>
+      <div class="slider" title="How much a badly timed jump (or holding too long) hurts what he learned. 15 is how he plays by default. Higher: he corrects bad habits faster, but may jump less."><span>Mistimed jump penalty</span><input type="range" id="s_mistimed" min="0" max="100" step="5"><b id="v_mistimed"></b></div>
       <details><summary>How does the fly learn?</summary>
         <p>The fly gets only the picture on the left. When it dies, the “ouch” cells of its brain fire. When it reaches a new best, its reward cells fire a lot. When it gets past a hazard they fire a little. The connections that were just active change, so over many tries it does more of what felt good. Nobody tells it where to jump.</p>
       </details>
@@ -175,10 +176,10 @@ document.querySelectorAll('button[data-c]').forEach(b=>b.onclick=()=>cmd(b.datas
 $('saveBtn').onclick=()=>{ const n=$('saveName').value.trim().replace(/[^A-Za-z0-9_-]/g,'-'); if(n) cmd('save',n); };
 $('loadBtn').onclick=()=>{ const v=$('slotSel').value; if(v) cmd('load',v); };
 $('newBtn').onclick=()=>{ if(confirm('Start a brand new fly? It will forget everything it learned (saved brains are not deleted).')) cmd('newfly'); };
-['painHz','bestHz','jumpHz'].forEach(k=>{
+['painHz','bestHz','jumpHz','mistimed'].forEach(k=>{
   const s=$('s_'+k);
   s.oninput=()=>{ sliderBusy=Date.now(); $('v_'+k).textContent=s.value; };
-  s.onchange=()=>cmd(k,s.value);
+  s.onchange=()=>{ if(k==='mistimed'){ try{ localStorage.setItem('fly_mistimed',s.value); }catch(e){} } cmd(k,s.value); };
 });
 
 function fmtTime(s){ s=Math.round(s); const h=Math.floor(s/3600), m=Math.floor(s%3600/60); return h? h+'h '+m+'m' : m+'m '+(s%60)+'s'; }
@@ -255,7 +256,7 @@ function render(){
   document.querySelectorAll('#speedbtns button').forEach(b=>b.classList.toggle('on', (b.dataset.v==='pause'&&S.paused)||(!S.paused&&b.dataset.v===st)));
   $('events').innerHTML=(S.events||[]).map(e=>'<li><span class="dot '+e.k+'"></span><span>'+e.x.replace(/</g,'&lt;')+'</span></li>').join('')||'<li><span class="small">Nothing yet.</span></li>';
   $('learntext').textContent = S.learned? 'Its brain has rewired by '+S.learned.jump.toFixed(1)+'% so far.' : '';
-  if(Date.now()-sliderBusy>1500) ['painHz','bestHz','jumpHz'].forEach(k=>{ $('s_'+k).value=S.settings[k]; $('v_'+k).textContent=Math.round(S.settings[k]); });
+  if(Date.now()-sliderBusy>1500) ['painHz','bestHz','jumpHz','mistimed'].forEach(k=>{ $('s_'+k).value=S.settings[k]; $('v_'+k).textContent=Math.round(S.settings[k]); });
   const sel=$('slotSel'), want=(S.slots||[]), cur=[...sel.options].map(o=>o.value).filter(Boolean).join('|');
   if(want.join('|')!==cur){ const keep=sel.value; sel.innerHTML=want.length? want.map(s=>'<option>'+s+'</option>').join('') : '<option value="">(no saved brains yet)</option>'; if(want.includes(keep)) sel.value=keep; }
   drawEye(); lineChart($('hist'),S.history||[]); drawDeaths(); drawKillers();
@@ -263,8 +264,11 @@ function render(){
   lastToast=S.toast||'';
 }
 
+let restored=false;
 async function tick(){
-  try{ const r=await fetch('/state',{cache:'no-store'}); S=await r.json(); render(); }
+  try{ const r=await fetch('/state',{cache:'no-store'}); S=await r.json();
+    if(!restored && S.settings){ restored=true; let v=null; try{ v=localStorage.getItem('fly_mistimed'); }catch(e){} if(v!==null && Math.round(S.settings.mistimed)!==Number(v)) cmd('mistimed',v); }
+    render(); }
   catch(e){ $('status').textContent='game not running'; $('status').className='chip warn'; }
   setTimeout(tick, 150);
 }
