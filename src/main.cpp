@@ -124,7 +124,7 @@ void publish(Fly& g) {
             (g.brainFailed ? "The brain failed to load. Check the Geode log." : "Waking up...") +
             "\",\"mood\":\"loading\",\"hazard\":[],\"solid\":[],\"history\":[],\"deathMap\":[],"
             "\"killers\":{\"spike\":0,\"block\":0,\"other\":0},\"learned\":{\"jump\":0,\"memory\":0,\"pain\":0,\"reward\":0},"
-            "\"settings\":{\"painHz\":100,\"bestHz\":100,\"jumpHz\":35,\"onSpikes\":17},\"events\":[]}";
+            "\"settings\":{\"painHz\":100,\"bestHz\":100,\"jumpHz\":35,\"mistimed\":15,\"onSpikes\":17},\"events\":[]}";
     } else {
         j = g.agent.stateJson();
     }
@@ -221,6 +221,7 @@ void flyProcessCommands(PlayLayer* pl, Fly& g) {
         } else if (c.name == "painHz") g.agent.S.painHz = std::clamp(std::atof(c.value.c_str()), 0.0, 300.0);
         else if (c.name == "bestHz") g.agent.S.bestHz = std::clamp(std::atof(c.value.c_str()), 0.0, 300.0);
         else if (c.name == "jumpHz") g.agent.S.jumpHz = std::clamp(std::atof(c.value.c_str()), 0.0, 300.0);
+        else if (c.name == "mistimed") g.agent.brain.P.jPainTogether = std::clamp(std::atof(c.value.c_str()), 0.0, 100.0) / 100.0;
     }
 }
 
