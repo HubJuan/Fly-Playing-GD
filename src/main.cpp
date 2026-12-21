@@ -358,13 +358,6 @@ class $modify(FlyPlayLayer, PlayLayer) {
         g.replayFrame = 0;
         if (g.heldNow) { g.heldNow = false; g.injecting = true; GJBaseGameLayer::handleButton(false, 1, true); g.injecting = false; }
         g.agent.beginAttempt(&g.scene);
-        {
-            char b[200];
-            std::snprintf(b, sizeof b, "debug: new try, player x=%.0f (real %.0f), percent=%.2f, first hazard group ends x=%.0f",
-                          m_player1 ? m_player1->getPositionX() : -1.f, m_player1 ? m_player1->getRealPosition().x : -1.f,
-                          getCurrentPercent(), g.scene.clusterEnd.empty() ? -1.f : g.scene.clusterEnd[0]);
-            g.agent.note("debug", b);
-        }
         log::info("Fly Brain: new try, player x={:.1f}, percent={:.2f}, first hazard group ends at x={:.1f}",
                   m_player1 ? m_player1->getPositionX() : -1.f, getCurrentPercent(),
                   g.scene.clusterEnd.empty() ? -1.f : g.scene.clusterEnd[0]);
