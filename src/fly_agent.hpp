@@ -281,6 +281,9 @@ public:
         if (ready) {  // pain: the "ouch" cells fire while it is still looking at what killed it
             brain.setReward(0);
             brain.setPain(S.painHz);
+            brain.takePainReport();  // start a fresh tally for this death
+            diedHolding_ = pressed_ || (frameNo_ - lastPressFrame_ <= 6);
+            painReportPending_ = true;
             painLeftMs_ = S.painMs; painRestMs_ = 60;  // played out a frame at a time by deadTick() so the game does not hitch
         }
         note("pain", "Ouch! Died at " + pct(percent) + ".");
@@ -299,6 +302,19 @@ public:
             brain.run(1000.0 / 60.0);
             painRestMs_ -= 1000.0 / 60.0;
         }
+        if (painLeftMs_ <= 0 && painRestMs_ <= 0 && painReportPending_) reportPain();
+    }
+    // One plain line saying what the "ouch" just did to him (a read-out only; it changes nothing).
+    void reportPain() {
+        painReportPending_ = false;
+        const auto r = brain.takePainReport();
+        const std::string pen = num(static_cast<float>(brain.P.jPainTogether * 100.0));
+        if (diedHolding_)
+            note("learn", "He was holding jump when he died. Mistimed-jump penalty DONE (" + pen + "%): " + std::to_string(r.weakened) +
+                          " connections weakened, " + std::to_string(r.strengthened) + " pushed toward jumping.");
+        else
+            note("learn", "He wasn't pressing when he died. Pain DONE: " + std::to_string(r.strengthened) + " connections pushed toward jumping, " +
+                          std::to_string(r.weakened) + " weakened (penalty " + pen + "%).");
     }
     void flushPain() {  // finish any pain that is still playing out (the level reset came early)
         while (ready && (painLeftMs_ > 0 || painRestMs_ > 0)) deadTick();
@@ -402,7 +418,7 @@ public:
         o << "],\"killers\":{\"spike\":" << killedBySpike << ",\"block\":" << killedByBlock << ",\"other\":" << killedByOther << "}";
         o << ",\"learned\":{\"jump\":" << brain.jumpMeanChange() << ",\"memory\":" << brain.meanWeakening()
           << ",\"pain\":" << brain.dopaminePain() << ",\"reward\":" << brain.dopamineReward() << "}";
-        o << ",\"settings\":{\"painHz\":" << S.painHz << ",\"bestHz\":" << S.bestHz << ",\"jumpHz\":" << S.jumpHz
+        o << ",\"settings\":{\"painHz\":" << S.painHz << ",\"bestHz\":" << S.bestHz << ",\"jumpHz\":" << S.jumpHz << ",\"mistimed\":" << brain.P.jPainTogether * 100.0
           << ",\"onSpikes\":" << S.onSpikes << "}";
         o << ",\"events\":["; bool first = true;
         for (auto it = events.rbegin(); it != events.rend() && std::distance(events.rbegin(), it) < 14; ++it) {
@@ -423,6 +439,7 @@ private:
     bool adaptInit_ = false;
     int warmup_ = 3;
     float lastPx_ = 0;
+    bool diedHolding_ = false, painReportPending_ = false;
     double painLeftMs_ = 0, painRestMs_ = 0;
     std::vector<int> pendingClears_;
     std::vector<float> pendingEnds_;
