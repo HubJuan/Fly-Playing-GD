@@ -214,6 +214,7 @@ void gatherQuads(Fly& g, float px, float py) {
             q.x[0] = r.getMinX(); q.y[0] = r.getMinY(); q.x[1] = r.getMaxX(); q.y[1] = r.getMinY();
             q.x[2] = r.getMaxX(); q.y[2] = r.getMaxY(); q.x[3] = r.getMinX(); q.y[3] = r.getMaxY();
         }
+        if (c.kind == 1) fly::inflateQuad(q, 12.f);   // hazards: true hitbox is tiny; give it a margin so the eye notices it
         qs.push_back(q);
     }
     // the ground: a flat floor at the height the player starts on

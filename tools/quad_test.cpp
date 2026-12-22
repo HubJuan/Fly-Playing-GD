@@ -41,6 +41,16 @@ int main() {
     // (4) things behind or outside the view are not seen
     Vision z; computeVisionQuads({box(-300,90,-250,120,1), box(900,90,930,120,1)}, 50.f, 105.f, z);
     CHECK(sum(z.hazard) == 0, "nothing behind the player or beyond the view range is seen");
+    {   // inflating keeps the turn and adds the margin on every side
+        Quad q = rot(0.f, 0.f, 6.f, 12.f, 30.f, 1); inflateQuad(q, 12.f);
+        const float area = clipArea(q, -1e6f, -1e6f, 1e6f, 1e6f);
+        CHECK(std::fabs(area - 30.f * 36.f) < 1.f, "inflated hazard box is (6+24) x (12+24) and still turned");
+        Vision h; computeVisionQuads({box(120,95,126,107,1)}, 50.f, 105.f, h);
+        Quad r = box(120,95,126,107,1); inflateQuad(r, 12.f); Vision h2; computeVisionQuads({r}, 50.f, 105.f, h2);
+        float m1 = 0, m2 = 0; for (int i = 0; i < Vision::ZONES; ++i) { m1 = std::max(m1, h.hazard[i]); m2 = std::max(m2, h2.hazard[i]); }
+        std::printf("      strongest red cell: true size %.2f -> with margin %.2f\n", m1, m2);
+        CHECK(m2 > m1 * 2.f, "with the margin a real spike hitbox reads much stronger");
+    }
     std::printf(fails ? "QUAD TEST FAILED\n" : "QUAD TEST OK\n");
     return fails;
 }

@@ -142,6 +142,23 @@ inline float clipArea(const Quad& q, float rx0, float ry0, float rx1, float ry1)
     return std::fabs(a) * 0.5f;
 }
 
+// Grow a box outward by m units on every side, keeping its rotation. A spike's real hitbox is tiny
+// (about 6x12), far smaller than the spike you see; drawn at true size the eye would barely notice it,
+// so hazards get a margin to read as clearly as in the classic vision. Shape and turn are kept.
+inline void inflateQuad(Quad& q, float m) {
+    const Quad o = q;   // read from the original corners while moving the copy
+    for (int i = 0; i < 4; ++i) {
+        // each corner moves away from the centre along both box axes: its two neighbours' directions
+        const int a = (i + 1) % 4, b = (i + 3) % 4;
+        float ux = o.x[a] - o.x[i], uy = o.y[a] - o.y[i], vx = o.x[b] - o.x[i], vy = o.y[b] - o.y[i];
+        const float lu = std::sqrt(ux * ux + uy * uy), lv = std::sqrt(vx * vx + vy * vy);
+        if (lu < 1e-3f || lv < 1e-3f) return;
+        ux /= lu; uy /= lu; vx /= lv; vy /= lv;
+        // move opposite to the edges (outward)
+        q.x[i] = o.x[i] - (ux + vx) * m; q.y[i] = o.y[i] - (uy + vy) * m;
+    }
+}
+
 inline void computeVisionQuads(const std::vector<Quad>& quads, float px, float py, Vision& out) {
     std::fill(std::begin(out.hazard), std::end(out.hazard), 0.f);
     std::fill(std::begin(out.solid), std::end(out.solid), 0.f);
