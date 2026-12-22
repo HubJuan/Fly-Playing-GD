@@ -73,6 +73,7 @@ details p{font-size:14px;margin:8px 0}
     <h1>Fly Brain plays Geometry Dash</h1>
     <span class="chip" id="status">connecting…</span>
     <span class="chip" id="levelchip"></span>
+    <span class="chip warn" id="practicechip" style="display:none"></span>
   </header>
   <div class="beat" id="beat">It beat the level!</div>
 
@@ -103,6 +104,7 @@ details p{font-size:14px;margin:8px 0}
         <div class="stat"><b id="now">0%</b><span>right now</span></div>
         <div class="stat"><b id="time">0m</b><span>time played</span></div>
         <div class="stat"><b id="speed">–</b><span>brain speed</span></div>
+        <div class="stat" id="practiceStat" style="display:none"><b id="ptries">0</b><span>practice tries</span></div>
       </div>
     </div>
 
@@ -244,6 +246,10 @@ function render(){
   $('status').textContent = !S.ready? 'loading brain…' : S.replay? 'watching its best run' : S.paused? 'paused' : st==='fast'? 'fast-forward' : st==='slow'? 'slow-mo':'playing';
   $('status').className='chip '+(!S.ready||S.paused?'warn':'live');
   $('levelchip').textContent = S.level? 'level '+S.level : 'no level open';
+  { const P=S.practice||{on:0,tries:0}, chip=$('practicechip');
+    chip.style.display = P.on? '' : 'none';
+    if(P.on) chip.textContent = 'practicing from '+Math.round(P.from)+'%'+(P.best>=0? ' · farthest '+Math.round(P.best)+'%' : '');
+    $('practiceStat').style.display = P.tries>0? '' : 'none'; $('ptries').textContent = P.tries||0; }
   $('thought').textContent = S.replay? 'Replaying the jumps from its best attempt.' : S.thought||'…';
   $('mood').textContent = {calm:'calm',hurt:'hurting',happy:'feeling good',loading:'waking up'}[S.mood]||S.mood; $('mood').className='mood '+S.mood;
   $('urge').style.width=Math.min(100,S.urge/1.5*100)+'%';

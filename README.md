@@ -23,7 +23,9 @@ For GD **2.2091**, Geode **6.0.0**, Windows. Classic (non-platformer) levels. Cu
   were just active, depending on whether the jump cells were firing. No AI, no trajectory, no jump timing is given to it.
 * **Its eyes are my design.** It sees 12 columns ahead (fine near the player, coarser far away) x 8 rows around the
   player (rows line up with the 30-unit block grid, so each stair step is its own row): hazards (red channel) and solid
-  blocks (other channel), through 288 of the fly's visual cells. Brains saved with the older 6x4 eyes do not fit and must be
+  blocks (other channel), through 288 of the fly's visual cells. Each eye cell also sees a little of the neighbouring patches (overlapping views), the floor fades out of what the eyes
+  are driven by once it stops changing, and the jump cells need 17 spikes in 50 ms to press (12 to let go), with a little
+  random twitching (3 Hz). Brains saved with the older 6x4 eyes do not fit and must be
   replaced by a new fly. It gets no speed, no jump arc and no hints. Which eye cell watches which patch was chosen once
   at random and is fixed.
 
@@ -67,3 +69,18 @@ python tools/prepare_brain.py --shiu <Drosophila_brain_model> --annot <flywire_a
 ## Test tools (Linux/anywhere with g++)
 `tools/mock_gd.cpp` (stand-in game: `mock_gd resources 300 learn|nolearn seed on off jEta dt noise`),
 `tools/probe_vision.cpp`, `tools/brain_probe.cpp`, `tools/agent_selftest.cpp`.
+
+## Practice runs (start positions)
+
+If a run starts from a start position, or you are in practice or test mode, the mod calls it a *practice run*:
+
+* the fly feels pain and rewards exactly as usual and keeps everything it learns;
+* practice runs never count as tries, never move the level's best, never enter the learning graph and never replace the best-run replay;
+* "new best" in practice means beating the farthest earlier practice run from the *same* start (the first run from a start has nothing to beat, so it earns no best-reward);
+* the dashboard shows a "practicing from X%" chip and a practice-tries counter (these counters are not saved).
+
+## Reading the event list
+
+Purple lines say what learning just did: after each death, how many connections the pain weakened or strengthened,
+plus a timeline (last press, still holding or not, last landing); after a reward, how many connections it strengthened.
+They only report; they change nothing.

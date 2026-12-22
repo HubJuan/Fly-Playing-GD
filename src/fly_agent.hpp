@@ -146,6 +146,7 @@ public:
     std::vector<int> bestPresses;        // frame numbers where it pressed / let go, best attempt
     int bestPressesAttempt = 0;
     bool beatLevel = false;
+    int practiceAttempts = 0;           // practice / start-position runs (kept apart from the level's real tries)
 
     // ---- live state (for the dashboard) --------------------------------------------------------
     Vision vision;
@@ -166,8 +167,11 @@ public:
         bestPresses.clear(); bestPressesAttempt = 0; beatLevel = false;
     }
 
-    void beginAttempt(const Scene* scene) {
+    // practice: the game says this run was started from a start position / in practice mode
+    void beginAttempt(const Scene* scene, bool practice = false) {
         scene_ = scene;
+        practiceFlag_ = isPractice_ = practice; startKnown_ = false; fromPercent_ = 0;
+        lastReleaseFrame_ = lastLandFrame_ = -1000; rewardReportPending_ = false; brain.takeRewardReport();
         flushPain();
         brain.reset();
         painLeftMs_ = painRestMs_ = 0;
@@ -180,7 +184,8 @@ public:
         std::fill(std::begin(vision.hazard), std::end(vision.hazard), 0.f);
         std::fill(std::begin(vision.solid), std::end(vision.solid), 0.f);
         percentNow = 0;
-        note("start", "--- New try #" + std::to_string(attempts + 1) + " starts ---");
+        note("start", practice ? "--- Practice try #" + std::to_string(practiceAttempts + 1) + " starts ---"
+                               : "--- New try #" + std::to_string(attempts + 1) + " starts ---");
     }
 
     // ---- API: one game frame (1/60 s) ----------------------------------------------------------
@@ -205,6 +210,19 @@ public:
             return false;
         }
 
+        // where this run really started (read after the warm-up frames, not at the reset)
+        if (!startKnown_) {
+            startKnown_ = true; fromPercent_ = percent;
+            if (isPractice_) {
+                // "new best" in practice means beating the farthest earlier practice run from this same start;
+                // the very first run from a start has nothing to beat, so it earns no best-reward at all
+                const auto it = practiceBest_.find(static_cast<int>(std::lround(percent)));
+                bestAtStart_ = it != practiceBest_.end() ? it->second : 1e9f;
+                nextBestMark_ = bestAtStart_ + 0.01f;
+                note("info", "Practicing from " + pct(percent) + ".");
+            }
+        }
+
         // 1. eyes
         computeVision(*scene_, px, py, vision);
         adaptSolid();
@@ -213,7 +231,13 @@ public:
 
         // 2. dopamine drip (reward events that were queued)
         if (rewardLeftMs_ > 0) { brain.setReward(rewardHz_); rewardLeftMs_ -= 1000.0 / 60.0; }
-        else { brain.setReward(0); rewardHz_ = 0; }
+        else {
+            brain.setReward(0); rewardHz_ = 0;
+            if (rewardReportPending_) {   // the reward just finished: say what it did (a read-out only)
+                rewardReportPending_ = false;
+                note("learn", "Reward DONE (" + rewardKind_ + "): " + std::to_string(brain.takeRewardReport()) + " connections strengthened toward what he was doing.");
+            }
+        }
 
         // 3. let the brain think for 1/60 s
         brain.run(1000.0 / 60.0);
@@ -227,11 +251,12 @@ public:
         const bool was = pressed_;
         if (!pressed_ && recent >= S.onSpikes) pressed_ = true;
         else if (pressed_ && recent < S.offSpikes) pressed_ = false;
-        if (pressed_ != was) { curPresses_.push_back(frameNo_); if (pressed_) lastPressFrame_ = frameNo_; }
+        if (pressed_ != was) { curPresses_.push_back(frameNo_); if (pressed_) lastPressFrame_ = frameNo_; else lastReleaseFrame_ = frameNo_; }
+        if (!prevGrounded_ && grounded) lastLandFrame_ = frameNo_;
         // what the GAME says happened: the cube really left the ground (shortly after a press)
         if (!grounded) lastAirFrame_ = frameNo_;
         if (prevGrounded_ && !grounded && frameNo_ - lastPressFrame_ <= 8)
-            note("jump", "Jumped! (try #" + std::to_string(attempts + 1) + ", at " + pct(percent) + ", x=" + num(px) + ", next hazard starts x=" + num(nextHazardX(px)) + ")");
+            note("jump", "Jumped! (try #" + tryLabel() + ", at " + pct(percent) + ", x=" + num(px) + ", next hazard starts x=" + num(nextHazardX(px)) + ")");
         prevGrounded_ = grounded;
         pressed = pressed_;
 
@@ -244,12 +269,12 @@ public:
         while (!pendingClears_.empty() && frameNo_ - pendingClears_.front() >= CLEAR_DELAY_FRAMES) {
             const float endX = pendingEnds_.front();
             pendingClears_.erase(pendingClears_.begin()); pendingEnds_.erase(pendingEnds_.begin());
-            queueReward(S.jumpHz, S.jumpMs);
-            note("clear", "Got past a hazard. Small reward. (try #" + std::to_string(attempts + 1) + ", at " + pct(percentNow) + ", x=" + num(lastPx_) + ", it ended at x=" + num(endX) + ")");
+            queueReward(S.jumpHz, S.jumpMs); rewardKind_ = "got past a hazard"; rewardReportPending_ = true;
+            note("clear", "Got past a hazard. Small reward. (try #" + tryLabel() + ", at " + pct(percentNow) + ", x=" + num(lastPx_) + ", it ended at x=" + num(endX) + ")");
         }
         if (percent > nextBestMark_ && percent > bestAtStart_ && attemptsBeforeBestReward()) {
-            queueReward(S.bestHz, S.bestMs);
-            note("best", "New best! Big reward.");
+            queueReward(S.bestHz, S.bestMs); rewardKind_ = "new best"; rewardReportPending_ = true;
+            note("best", isPractice_ ? "New practice best! Big reward." : "New best! Big reward.");
             nextBestMark_ = percent + static_cast<float>(S.bestEveryPercent);
         }
 
@@ -268,13 +293,23 @@ public:
         const int bin = std::max(0, std::min(99, static_cast<int>(percent)));
         ++deathMap[bin];
         (kind == 0 ? killedBySpike : kind == 1 ? killedByBlock : killedByOther)++;
-        ++attempts; ++lifetimeAttempts;
-        lastPercent = percent;
-        history.push_back(percent);
-        if (history.size() > 400) history.erase(history.begin());
-        if (percent > bestPercent + 1e-4f) {
-            bestPercent = percent;
-            bestPresses = curPresses_; bestPressesAttempt = attempts;
+        deathFrame_ = frameNo_;
+        if (isPractice_) {
+            // practice runs are tracked on their own: they never touch the level's tries, best, history or replay
+            ++practiceAttempts;
+            if (startKnown_) {
+                float& pb = practiceBest_[static_cast<int>(std::lround(fromPercent_))];
+                pb = std::max(pb, percent);
+            }
+        } else {
+            ++attempts; ++lifetimeAttempts;
+            lastPercent = percent;
+            history.push_back(percent);
+            if (history.size() > 400) history.erase(history.begin());
+            if (percent > bestPercent + 1e-4f) {
+                bestPercent = percent;
+                bestPresses = curPresses_; bestPressesAttempt = attempts;
+            }
         }
         // dying right after a hazard cancels the "got past it" reward that was still waiting
         pendingClears_.clear(); pendingEnds_.clear();
@@ -286,7 +321,7 @@ public:
             painReportPending_ = true;
             painLeftMs_ = S.painMs; painRestMs_ = 60;  // played out a frame at a time by deadTick() so the game does not hitch
         }
-        note("pain", "Ouch! Died at " + pct(percent) + ".");
+        note("pain", "Ouch! Died at " + pct(percent) + (isPractice_ ? " (practice from " + pct(fromPercent_) + ")." : "."));
         pressed_ = pressed = false;
     }
 
@@ -309,18 +344,25 @@ public:
         painReportPending_ = false;
         const auto r = brain.takePainReport();
         const std::string pen = num(static_cast<float>(brain.P.jPainTogether * 100.0));
+        auto secs = [&](int f) { char b[24]; std::snprintf(b, sizeof b, "%.2f", (deathFrame_ - f) / 60.0); return std::string(b); };
+        std::string tl = " Timeline: ";
+        tl += lastPressFrame_ > -500 ? "last press " + secs(lastPressFrame_) + " s before death" : "no press this try";
+        tl += diedHolding_ ? ", still holding" : (lastReleaseFrame_ > -500 ? ", let go " + secs(lastReleaseFrame_) + " s before" : "");
+        tl += lastLandFrame_ > -500 ? "; last landing " + secs(lastLandFrame_) + " s before" : "";
+        tl += prevGrounded_ ? "; on the ground at death." : "; in the air at death.";
         if (diedHolding_)
             note("learn", "He was holding jump when he died. Mistimed-jump penalty DONE (" + pen + "%): " + std::to_string(r.weakened) +
-                          " connections weakened, " + std::to_string(r.strengthened) + " pushed toward jumping.");
+                          " connections weakened, " + std::to_string(r.strengthened) + " pushed toward jumping." + tl);
         else
             note("learn", "He wasn't pressing when he died. Pain DONE: " + std::to_string(r.strengthened) + " connections pushed toward jumping, " +
-                          std::to_string(r.weakened) + " weakened (penalty " + pen + "%).");
+                          std::to_string(r.weakened) + " weakened (penalty " + pen + "%)." + tl);
     }
     void flushPain() {  // finish any pain that is still playing out (the level reset came early)
         while (ready && (painLeftMs_ > 0 || painRestMs_ > 0)) deadTick();
     }
 
     void onLevelComplete() {
+        if (isPractice_) { ++practiceAttempts; note("best", "Reached the end in practice mode (it doesn't count as beating the level)."); return; }
         beatLevel = true;
         if (percentNow < 100) percentNow = 100;
         lastPercent = 100; bestPercent = 100; ++attempts; ++lifetimeAttempts;
@@ -408,6 +450,8 @@ public:
           << ",\"lifetime\":" << lifetimeAttempts << ",\"playSeconds\":" << playSeconds
           << ",\"frameMs\":" << frameMs << ",\"urge\":" << urge << ",\"pressed\":" << (pressed ? 1 : 0)
           << ",\"beat\":" << (beatLevel ? 1 : 0) << ",\"hasReplay\":" << (bestPresses.empty() ? 0 : 1)
+          << ",\"practice\":{\"on\":" << (isPractice_ ? 1 : 0) << ",\"from\":" << fromPercent_ << ",\"tries\":" << practiceAttempts
+          << ",\"best\":" << practiceBestNow() << "}"
           << ",\"thought\":\"" << esc(lastThought) << "\",\"mood\":\"" << mood() << "\"";
         o << ",\"cols\":" << Vision::COLS << ",\"rows\":" << Vision::ROWS << ",\"colEdges\":["; for (int i = 0; i <= Vision::COLS; ++i) o << (i ? "," : "") << Vision::colEdge[i];
         o << "],\"rowEdges\":["; for (int i = 0; i <= Vision::ROWS; ++i) o << (i ? "," : "") << Vision::rowEdge[i];
@@ -440,6 +484,13 @@ private:
     int warmup_ = 3;
     float lastPx_ = 0;
     bool diedHolding_ = false, painReportPending_ = false;
+    bool practiceFlag_ = false, isPractice_ = false, startKnown_ = false, rewardReportPending_ = false;
+    float fromPercent_ = 0;
+    int deathFrame_ = 0, lastReleaseFrame_ = -1000, lastLandFrame_ = -1000;
+    std::string rewardKind_;
+    std::map<int, float> practiceBest_;
+    float practiceBestNow() const { if (!isPractice_ || !startKnown_) return -1.f; auto it = practiceBest_.find(static_cast<int>(std::lround(fromPercent_))); return it == practiceBest_.end() ? -1.f : it->second; }
+    std::string tryLabel() const { return isPractice_ ? "P" + std::to_string(practiceAttempts + 1) : std::to_string(attempts + 1); }
     double painLeftMs_ = 0, painRestMs_ = 0;
     std::vector<int> pendingClears_;
     std::vector<float> pendingEnds_;

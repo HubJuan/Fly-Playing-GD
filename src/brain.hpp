@@ -269,10 +269,12 @@ public:
     // What the last "ouch" did to the jump connections (read-only summary; clears the tally).
     PainReport takePainReport() {
         PainReport r;
-        for (auto& b : jDbg_) { if (b & 1) ++r.weakened; if (b & 2) ++r.strengthened; b = 0; }
+        for (auto& b : jDbg_) { if (b & 1) ++r.weakened; if (b & 2) ++r.strengthened; b &= ~3; }
         r.weakAmt = dbgWeak_; r.strongAmt = dbgStrong_; dbgWeak_ = dbgStrong_ = 0;
         return r;
     }
+    // How many jump connections the last reward strengthened (read-only summary; clears that tally).
+    int takeRewardReport() { int n = 0; for (auto& b : jDbg_) { if (b & 4) ++n; b &= ~4; } return n; }
     std::vector<float> snapshot() const { std::vector<float> o = factor_; o.insert(o.end(), jFactor_.begin(), jFactor_.end()); return o; }
     void restore(const std::vector<float>& f) {
         if (f.size() != factor_.size() + jFactor_.size()) return;
@@ -464,6 +466,7 @@ private:
                             const float wk = painD * pTog * together, st = painD * flip * alone;
                             if (wk > 0.05f) jDbg_[s2] |= 1;
                             if (st > 0.05f) jDbg_[s2] |= 2;
+                            if (rewardD * together > 0.05f) jDbg_[s2] |= 4;
                             dbgWeak_ += dj * wk; dbgStrong_ += dj * st;
                         }
                     }
