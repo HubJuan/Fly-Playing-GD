@@ -9,7 +9,7 @@ using namespace fly;
 int main(int argc, char** argv) {
     std::string dir = argv[1];
     int tries = atoi(argv[2]);
-    Agent a; Params p; p.noiseHz = argc > 6 ? atof(argv[6]) : 3; p.jPainTogether = atof(argv[3]); if (getenv("JETA")) p.jEta = atof(getenv("JETA")); a.brain.P = p;
+    Agent a; Params p; p.noiseHz = argc > 6 ? atof(argv[6]) : 3; p.jPainTogether = atof(argv[3]); p.jPostTauMs = getenv("PTAU") ? atof(getenv("PTAU")) : 350; if (getenv("JETA")) p.jEta = atof(getenv("JETA")); a.brain.P = p;
     a.S.jumpHz = atof(argv[4]);
     a.S.onSpikes = argc > 7 ? atoi(argv[7]) : 17; a.S.offSpikes = argc > 8 ? atoi(argv[8]) : 12;
     std::string err;

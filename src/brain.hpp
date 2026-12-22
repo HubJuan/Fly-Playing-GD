@@ -52,6 +52,7 @@ struct Params {
     double jPainTogether = 0.15;  // how strongly pain weakens "looking AND jumping" (a jump that was only badly timed should not be punished as hard as not jumping)
     double jPainFlip = 1.2;       // after pain: how strongly "I was looking at this and did NOT act" is strengthened
     double jForgetPerSec = 0.002; // slow drift back to the original wiring
+    double jPostTauMs = 350.0;    // click memory: how long a jump cell's own activity is remembered (default = same as jTauMs)
     double jTauMs = 350.0;        // how long a cell "remembers" it was just active
     float jMin = 0.2f, jMax = 3.0f;
     double noiseHz = 3.0;         // background twitching of the jump cells (spontaneous activity = trial and error)
@@ -444,7 +445,8 @@ private:
         {
             const float kJ = static_cast<float>(std::exp(-stepsPerTickMs() / P.jTauMs));
             for (size_t i = 0; i < preTrace_.size(); ++i) { preTrace_[i] = preTrace_[i] * kJ + static_cast<float>(preCount_[i]); preCount_[i] = 0; }
-            for (size_t j = 0; j < postTrace_.size(); ++j) { postTrace_[j] = postTrace_[j] * kJ + static_cast<float>(postCount_[j]); postCount_[j] = 0; }
+            const float kP = static_cast<float>(std::exp(-stepsPerTickMs() / P.jPostTauMs));
+            for (size_t j = 0; j < postTrace_.size(); ++j) { postTrace_[j] = postTrace_[j] * kP + static_cast<float>(postCount_[j]); postCount_[j] = 0; }
             const float dj = static_cast<float>(P.jEta * tickS);
             const float rewardD = static_cast<float>(dopaReward_), painD = static_cast<float>(dopaPain_);
             const float flip = static_cast<float>(P.jPainFlip), pTog = static_cast<float>(P.jPainTogether);

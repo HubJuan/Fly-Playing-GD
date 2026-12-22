@@ -74,6 +74,7 @@ details p{font-size:14px;margin:8px 0}
     <span class="chip" id="status">connecting…</span>
     <span class="chip" id="levelchip"></span>
     <span class="chip warn" id="practicechip" style="display:none"></span>
+    <span class="chip" id="visionchip" style="display:none">real hitbox vision</span>
   </header>
   <div class="beat" id="beat">It beat the level!</div>
 
@@ -250,6 +251,7 @@ function render(){
     chip.style.display = P.on? '' : 'none';
     if(P.on) chip.textContent = 'practicing from '+Math.round(P.from)+'%'+(P.best>=0? ' · farthest '+Math.round(P.best)+'%' : '');
     $('practiceStat').style.display = P.tries>0? '' : 'none'; $('ptries').textContent = P.tries||0; }
+  $('visionchip').style.display = S.visionMode==='real' ? '' : 'none';
   $('thought').textContent = S.replay? 'Replaying the jumps from its best attempt.' : S.thought||'…';
   $('mood').textContent = {calm:'calm',hurt:'hurting',happy:'feeling good',loading:'waking up'}[S.mood]||S.mood; $('mood').className='mood '+S.mood;
   $('urge').style.width=Math.min(100,S.urge/1.5*100)+'%';

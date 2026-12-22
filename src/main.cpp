@@ -38,6 +38,10 @@ struct Fly {
     fly::Agent agent;
     fly::DashServer server;
     fly::Scene scene;
+    struct Cand { GameObject* o; uint8_t kind; };
+    std::vector<Cand> cands;   // every hazard / block / slope of the level (for real hitbox vision)
+    bool realVision = false;
+    int realQuadFallbacks = 0;
 
     std::atomic<bool> brainReady{false};
     std::atomic<bool> brainFailed{false};
@@ -139,6 +143,7 @@ void buildScene(PlayLayer* pl, Fly& g) {
     fly::Scene& sc = g.scene;
     sc.objs.clear();
     int hazards = 0, solids = 0, rectMismatch = 0;
+    g.cands.clear();
     for (auto* o : CCArrayExt<GameObject*>(pl->m_objects)) {
         if (!o || o->m_isNoTouch || o->m_isDecoration) continue;
         uint8_t kind;
@@ -148,6 +153,7 @@ void buildScene(PlayLayer* pl, Fly& g) {
             case GameObjectType::Slope: kind = 0; break;
             default: continue;
         }
+        g.cands.push_back({o, kind});
         CCRect r = o->getObjectRect();
         if (r.size.width <= 0.f || r.size.height <= 0.f) {  // not measured yet: fall back to a 1-block box
             r = CCRect(o->getPositionX() - 15.f, o->getPositionY() - 15.f, 30.f, 30.f);
@@ -169,6 +175,8 @@ void buildScene(PlayLayer* pl, Fly& g) {
     sc.objs.push_back({-1e4f, g.groundY - 400.f, 1e7f, g.groundY, 0});
     sc.finish();
     g.sceneFor = pl;
+    g.realVision = Mod::get()->getSettingValue<bool>("real-vision");
+    g.agent.realVision = g.realVision;
     {
         char b[220];
         std::string first = "none";
@@ -177,7 +185,42 @@ void buildScene(PlayLayer* pl, Fly& g) {
                       hazards, solids, rectMismatch, first.c_str());
         g.agent.note("debug", b);
     }
+    if (g.realVision) g.agent.note("info", "Vision: REAL hitboxes (rotated + moving objects). Use a new fly for this mode.");
     log::info("Fly Brain: level scene built ({} hazards, {} blocks, {} hazard groups)", hazards, solids, sc.clusterEnd.size());
+}
+
+// Real hitbox vision: this frame's actual collision boxes (rotated, and wherever moving objects are right now)
+void gatherQuads(Fly& g, float px, float py) {
+    auto& qs = g.agent.quads;
+    qs.clear();
+    for (auto& c : g.cands) {
+        GameObject* o = c.o;
+        if (o->m_isGroupDisabled) continue;
+        const double ox = o->m_positionX, oy = o->m_positionY;   // the game's live position (updated by move triggers)
+        if (ox < px - 120.0 || ox > px + 560.0 || oy < py - 300.0 || oy > py + 300.0) continue;
+        fly::Quad q; q.kind = c.kind;
+        bool ok = false;
+        if (OBB2D* b = o->getOrientedBox()) {
+            float cx = 0.f, cy = 0.f;
+            for (int i = 0; i < 4; ++i) { q.x[i] = b->m_corners[i].x; q.y[i] = b->m_corners[i].y; cx += q.x[i] * 0.25f; cy += q.y[i] * 0.25f; }
+            // sane: the box centre sits near the object, and the box is not empty
+            ok = std::fabs(cx - static_cast<float>(ox)) < 60.f && std::fabs(cy - static_cast<float>(oy)) < 60.f
+              && fly::clipArea(q, -1e6f, -1e6f, 1e6f, 1e6f) > 1.f;
+        }
+        if (!ok) {   // fall back to the plain box the game keeps for this object
+            ++g.realQuadFallbacks;
+            const CCRect r = o->getObjectRect();
+            if (r.size.width <= 0.f || r.size.height <= 0.f) continue;
+            q.x[0] = r.getMinX(); q.y[0] = r.getMinY(); q.x[1] = r.getMaxX(); q.y[1] = r.getMinY();
+            q.x[2] = r.getMaxX(); q.y[2] = r.getMaxY(); q.x[3] = r.getMinX(); q.y[3] = r.getMaxY();
+        }
+        qs.push_back(q);
+    }
+    // the ground: a flat floor at the height the player starts on
+    fly::Quad f; f.kind = 0;
+    f.x[0] = px - 200.f; f.x[1] = px + 700.f; f.x[2] = px + 700.f; f.x[3] = px - 200.f;
+    f.y[0] = g.groundY - 400.f; f.y[1] = g.groundY - 400.f; f.y[2] = g.groundY; f.y[3] = g.groundY;
+    qs.push_back(f);
 }
 
 void say(Fly& g, const std::string& msg) { g.server.setToast(msg); }
@@ -315,6 +358,7 @@ class $modify(FlyBaseLayer, GJBaseGameLayer) {
                 if (g.replay) {
                     held = g.agent.replayHeld(g.replayFrame++);
                 } else {
+                    if (g.realVision) gatherQuads(g, p->getPositionX(), p->getPositionY());
                     held = g.agent.frame(p->getPositionX(), p->getPositionY(), pl->getCurrentPercent(), p->m_isOnGround);
                 }
                 applyHeld(this, g, held);

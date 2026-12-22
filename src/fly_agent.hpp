@@ -105,6 +105,69 @@ inline void computeVision(const Scene& sc, float px, float py, Vision& out) {
 }
 
 // ------------------------------------------------------------------------------------------------
+// Real hitbox vision (optional): the game's own collision boxes, rotated, exactly as they are at
+// this very frame (so moving objects are where they really are now). Nothing about the future.
+// ------------------------------------------------------------------------------------------------
+struct Quad {
+    float x[4], y[4];  // four corners in order around the box
+    uint8_t kind;      // 0 = solid block, 1 = hazard
+};
+
+// area of the part of a convex polygon (n<=8 points) inside the rectangle [rx0,rx1] x [ry0,ry1]
+inline float clipArea(const Quad& q, float rx0, float ry0, float rx1, float ry1) {
+    float ax[10], ay[10], bx[10], by[10];
+    int n = 4;
+    for (int i = 0; i < 4; ++i) { ax[i] = q.x[i]; ay[i] = q.y[i]; }
+    // four half-planes: x>=rx0, x<=rx1, y>=ry0, y<=ry1
+    for (int side = 0; side < 4 && n > 0; ++side) {
+        int m = 0;
+        auto val = [&](float x, float y) {
+            switch (side) { case 0: return x - rx0; case 1: return rx1 - x; case 2: return y - ry0; default: return ry1 - y; }
+        };
+        for (int i = 0; i < n; ++i) {
+            const int j = (i + 1) % n;
+            const float vi = val(ax[i], ay[i]), vj = val(ax[j], ay[j]);
+            if (vi >= 0) { bx[m] = ax[i]; by[m] = ay[i]; ++m; }
+            if ((vi >= 0) != (vj >= 0)) {
+                const float t = vi / (vi - vj);
+                bx[m] = ax[i] + (ax[j] - ax[i]) * t; by[m] = ay[i] + (ay[j] - ay[i]) * t; ++m;
+            }
+        }
+        n = m;
+        for (int i = 0; i < n; ++i) { ax[i] = bx[i]; ay[i] = by[i]; }
+    }
+    if (n < 3) return 0.f;
+    float a = 0.f;
+    for (int i = 0; i < n; ++i) { const int j = (i + 1) % n; a += ax[i] * ay[j] - ax[j] * ay[i]; }
+    return std::fabs(a) * 0.5f;
+}
+
+inline void computeVisionQuads(const std::vector<Quad>& quads, float px, float py, Vision& out) {
+    std::fill(std::begin(out.hazard), std::end(out.hazard), 0.f);
+    std::fill(std::begin(out.solid), std::end(out.solid), 0.f);
+    const float* colEdge = Vision::colEdge;
+    const float* rowEdge = Vision::rowEdge;
+    for (const Quad& q : quads) {
+        float minx = q.x[0], maxx = q.x[0], miny = q.y[0], maxy = q.y[0];
+        for (int i = 1; i < 4; ++i) { minx = std::min(minx, q.x[i]); maxx = std::max(maxx, q.x[i]); miny = std::min(miny, q.y[i]); maxy = std::max(maxy, q.y[i]); }
+        for (int c = 0; c < Vision::COLS; ++c) {
+            const float cx0 = px + colEdge[c], cx1 = px + colEdge[c + 1];
+            if (maxx <= cx0 || minx >= cx1) continue;
+            for (int r = 0; r < Vision::ROWS; ++r) {
+                const float ry0 = py + rowEdge[r], ry1 = py + rowEdge[r + 1];
+                if (maxy <= ry0 || miny >= ry1) continue;
+                const float cov = clipArea(q, cx0, ry0, cx1, ry1) / ((cx1 - cx0) * (ry1 - ry0));
+                (q.kind == 1 ? out.hazard : out.solid)[r * Vision::COLS + c] += cov;
+            }
+        }
+    }
+    for (int z = 0; z < Vision::ZONES; ++z) {
+        out.hazard[z] = std::min(1.f, out.hazard[z] * 2.5f);
+        out.solid[z] = std::min(1.f, out.solid[z] * 1.5f);
+    }
+}
+
+// ------------------------------------------------------------------------------------------------
 // Settings
 // ------------------------------------------------------------------------------------------------
 struct AgentSettings {
@@ -131,6 +194,8 @@ public:
     Brain brain;
     AgentSettings S;
     bool ready = false;
+    bool realVision = false;       // optional: eyes read the game's real (rotated, live) hitboxes
+    std::vector<Quad> quads;       // filled by the game side every frame when realVision is on
 
     // ---- level bookkeeping --------------------------------------------------------------------
     int levelId = 0;
@@ -224,7 +289,7 @@ public:
         }
 
         // 1. eyes
-        computeVision(*scene_, px, py, vision);
+        if (realVision) computeVisionQuads(quads, px, py, vision); else computeVision(*scene_, px, py, vision);
         adaptSolid();
         blurDrive();
         brain.setDrive(driveFromVision());
@@ -452,7 +517,7 @@ public:
           << ",\"beat\":" << (beatLevel ? 1 : 0) << ",\"hasReplay\":" << (bestPresses.empty() ? 0 : 1)
           << ",\"practice\":{\"on\":" << (isPractice_ ? 1 : 0) << ",\"from\":" << fromPercent_ << ",\"tries\":" << practiceAttempts
           << ",\"best\":" << practiceBestNow() << "}"
-          << ",\"thought\":\"" << esc(lastThought) << "\",\"mood\":\"" << mood() << "\"";
+          << ",\"visionMode\":\"" << (realVision ? "real" : "classic") << "\"" << ",\"thought\":\"" << esc(lastThought) << "\",\"mood\":\"" << mood() << "\"";
         o << ",\"cols\":" << Vision::COLS << ",\"rows\":" << Vision::ROWS << ",\"colEdges\":["; for (int i = 0; i <= Vision::COLS; ++i) o << (i ? "," : "") << Vision::colEdge[i];
         o << "],\"rowEdges\":["; for (int i = 0; i <= Vision::ROWS; ++i) o << (i ? "," : "") << Vision::rowEdge[i];
         o << "],\"hazard\":["; for (int i = 0; i < Vision::ZONES; ++i) o << (i ? "," : "") << vision.hazard[i];

@@ -84,3 +84,12 @@ If a run starts from a start position, or you are in practice or test mode, the 
 Purple lines say what learning just did: after each death, how many connections the pain weakened or strengthened,
 plus a timeline (last press, still holding or not, last landing); after a reward, how many connections it strengthened.
 They only report; they change nothing.
+
+## Real hitbox vision (optional, off by default)
+Setting **Real hitbox vision (new fly only)**. When on, the fly's eyes are fed from the game's own collision
+boxes read fresh every frame (`getOrientedBox()` corners, so rotated spikes/slopes are rotated and objects
+moved by move triggers are where they are right now), instead of the level's starting layout. Same 12x8
+grid, same red (hazard) / blue (block) channels, nothing about the future. Boxes that can't be read fall back
+to the object's plain rectangle. Slopes are seen as their (rotated) box, not as a triangle.
+Do not switch a fly that was trained without it (e.g. Jose): start a new fly. `tools/quad_test.cpp` checks
+the geometry (`g++ -O2 -std=c++17 -I../src quad_test.cpp -o quad_test`).

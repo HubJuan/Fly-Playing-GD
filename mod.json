@@ -26,6 +26,12 @@
       "name": "Open the dashboard automatically",
       "description": "Opens the dashboard in your browser the first time a level starts."
     },
+    "real-vision": {
+      "type": "bool",
+      "default": false,
+      "name": "Real hitbox vision (new fly only)",
+      "description": "The fly's eyes read the game's real collision boxes (rotated spikes, slopes, moving objects) instead of the level's starting layout. Same 12x8 view and red/blue colours. Takes effect when a level starts. A fly trained without it (like Jose) should not be switched: use a NEW fly."
+    },
     "port": {
       "type": "int",
       "default": 8765,
